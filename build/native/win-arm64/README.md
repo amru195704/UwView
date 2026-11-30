@@ -23,4 +23,4 @@ win-x64 と同じ役目（`../win-x64/README.md`）。Windows には OS の libl
 - SHA-256（2026-11-29 のビルド）:
   - liblzma.dll `c9d970bc93b39630ebf8449ef72ae4681d1e84c72f86a5d4758e5785d72857a9`
   - libzstd.dll `ccd760ae5079cebe3cc184fc251408198ca94cee973aea7bbc513c32655f3506`
-- 実機（Windows ARM）での読み込みと速さはまだ確かめていない。読み込めなければ uvf・uvg は .NET 向けの展開に戻る（遅いが動く）。
+- 実機（Windows ARM）: 2026-11-29 に W11 ARM の VM（CPU 2 つ）で、uvg が同梱の liblzma.dll を読み込んで使うことを確かめた（`uvg convert` で .xz〔展開して約 1 GB〕の展開が 4.2 秒・DLL なし〔UWVIEW_SYSTEM_DECODERS=0〕では 7.7 秒）。libzstd.dll（.zst）は実機では確かめていない。読み込めなければ uvf・uvg は .NET 向けの展開に戻る（遅いが動く）。
