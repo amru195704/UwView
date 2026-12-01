@@ -12,6 +12,7 @@
 # 署名・公証は環境変数がある時のみ（mac: MAC_SIGN_ID / AC_PROFILE、win: EV は publish-win.ps1）。
 #   MAC_SIGN_ID=9737970DAE0495030DFF12A5BB6B442C62B044F0 \
 #   AC_PROFILE=<notarytool のキーチェーンプロファイル名> build/publish.sh osx-arm64 osx-x64
+#   AC_KEYCHAIN=$HOME/Library/Keychains/login.keychain-db（build/local.env でも可）: そのファイルのキーチェーンから資格情報を読む（画面のロック中も公証できる。build/notary-keychain.sh・2026-12-01 指示-20261201-17）
 # 使い方: build/publish.sh [rids...]   既定: osx-arm64 osx-x64 win-x64 win-arm64 linux-x64 linux-arm64
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -38,6 +39,13 @@ BUNDLE_ID="${BUNDLE_ID:-net.y42u.uwview$(printf '%s' "${SUFFIX:+.$SUFFIX}" | tr 
 EXE_BUILT="UwView.Desktop"
 EXE="UwView.Desktop$SUFFIX"
 RIDS=("$@"); [ ${#RIDS[@]} -eq 0 ] && RIDS=(osx-arm64 osx-x64 win-x64 win-arm64 linux-x64 linux-arm64)
+
+# 公証の資格情報をビルドの前に確かめる（mac があり AC_PROFILE があるとき。読めなければ止まる。2026-12-01 指示-20261201-17）。
+# AC_KEYCHAIN（環境変数か local.env）があれば、そのファイルのキーチェーンから読む（画面のロック中も読める）。
+if [ -n "${AC_PROFILE:-}" ] && [[ " ${RIDS[*]} " == *" osx-"* ]]; then
+  . build/notary-keychain.sh
+  notary_setup "$AC_PROFILE" build/local.env || exit 1
+fi
 
 mkdir -p "$OUT"
 echo "$NAME $VER → ${RIDS[*]}"
@@ -205,7 +213,7 @@ PLIST
       echo "  notarytool submit ($arch)…"
       local nz="$OUT/$NAME-$VER-mac-$arch-notarize.zip"
       ditto -c -k --keepParent "$app" "$nz"
-      xcrun notarytool submit "$nz" --keychain-profile "$AC_PROFILE" --wait
+      notary submit "$nz" --wait
       xcrun stapler staple "$app"; xcrun stapler validate "$app"
       spctl --assess --type execute --verbose=4 "$app" || true
       rm -f "$nz"
@@ -247,7 +255,7 @@ PLIST
   if [ -n "${MAC_SIGN_ID:-}" ]; then
     codesign --force --timestamp --sign "$MAC_SIGN_ID" "$out"
     if [ -n "${AC_PROFILE:-}" ]; then
-      xcrun notarytool submit "$out" --keychain-profile "$AC_PROFILE" --wait
+      notary submit "$out" --wait
       xcrun stapler staple "$out"; xcrun stapler validate "$out"
     fi
   fi
