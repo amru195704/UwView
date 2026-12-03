@@ -27,7 +27,8 @@ public sealed class CommandLineDialog : Window
 {
     private static readonly Dictionary<Window, CommandLineDialog> Open = [];
     private static Localizer L => Localizer.Instance;
-    private static readonly FontFamily Mono = new("Menlo, Consolas, DejaVu Sans Mono, monospace");
+    private static FontFamily Mono => new(ViewFont.BundledFamily is { Length: > 0 } b
+        ? $"{b}, Menlo, Consolas, DejaVu Sans Mono, monospace" : "Menlo, Consolas, DejaVu Sans Mono, monospace");   // 同梱の字体があれば先に（ViewFont.BundledFamily）
 
     public CommandLineViewModel ViewModel { get; }
 

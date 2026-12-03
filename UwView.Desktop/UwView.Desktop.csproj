@@ -24,6 +24,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 同梱の等幅の字体（Noto Sans Mono CJK JP 2.004・OFL 1.1・third-party/NotoSansMonoCJK-font-OFL.txt）。
+         本文とコマンドラインの等幅に使う（Program.BundledMono）。UwView（ライブラリ）ではなく本体の側に置く -->
+    <AvaloniaResource Include="Assets\Fonts\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\UwView\UwView.csproj" />
   </ItemGroup>
 </Project>

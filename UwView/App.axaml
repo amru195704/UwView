@@ -25,6 +25,9 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="avares://UwView/Themes/Palette.axaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- 画面の字体。既定の Inter に日本語が混ざると、日本語は別の字体で補われ、数字・英字が上にずれて見える。
+                 日本語を持つ字体を先に並べ、数字も同じ字体でそろえる -->
+            <FontFamily x:Key="ContentControlThemeFontFamily">Hiragino Sans, Yu Gothic UI, Meiryo UI, Noto Sans CJK JP, Noto Sans JP, fonts:Inter#Inter, $Default</FontFamily>
         </ResourceDictionary>
     </Application.Resources>
 

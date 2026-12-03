@@ -144,9 +144,18 @@ public static class ViewFont
     /// <summary>フォントか大きさが変わった（本文・結果の一覧は測り直して描き直す）。</summary>
     public static event Action? Changed;
 
+    /// <summary>
+    /// アプリが同梱した字体（例 avares://…/Assets/Fonts#名前）。あれば既定の並びの先頭に置く（利用者が選んだフォントはさらにその前）。
+    /// null なら今までどおり。起動のはじめ（画面を作る前）に入れる。
+    /// </summary>
+    public static string? BundledFamily { get; set; }
+
+    /// <summary>既定の並び（同梱の字体があれば先頭に）。</summary>
+    public static string Defaults => BundledFamily is { Length: > 0 } b ? $"{b},{DefaultFamily}" : DefaultFamily;
+
     /// <summary>選んだフォント（無ければ既定）。選んだものが無い機械では、既定の並びに落ちる。</summary>
     public static string Family
-        => AppSettingsRef.Current.BodyFontFamily is { Length: > 0 } f ? $"{f},{DefaultFamily}" : DefaultFamily;
+        => AppSettingsRef.Current.BodyFontFamily is { Length: > 0 } f ? $"{f},{Defaults}" : Defaults;
 
     public static double Size => Math.Clamp(AppSettingsRef.Current.BodyFontSize ?? DefaultSize, MinSize, MaxSize);
 

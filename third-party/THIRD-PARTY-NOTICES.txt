@@ -27,6 +27,10 @@ Component / 部品 — Used for / 用途 — License — Full text / 全文
   GUI font / 画面の字体 — SIL Open Font License 1.1
   Inter-font-OFL.txt
 
+- Noto Sans Mono CJK JP 2.004 (bundled / 同梱。Assets/Fonts/NotoSansMonoCJKjp-Regular.otf)
+  monospaced font with Japanese for text and command fields / 本文・等幅の欄の字体（日本語も持つ等幅） — SIL Open Font License 1.1
+  NotoSansMonoCJK-font-OFL.txt
+
 - ANGLE (Avalonia.Angle.Windows.Natives; Windows only / Windows 版のみ)
   GUI drawing on Windows / Windows の描画 — BSD-style / BSD 系
   ANGLE-LICENSE.txt

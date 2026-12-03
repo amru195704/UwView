@@ -10,6 +10,9 @@ sealed class Program
     /// <summary>先頭にこれが付いて起動されたら CLI（uvf）として動く。配布物の uvf スクリプトが付ける。</summary>
     public const string CliMarker = "--uvf";
 
+    /// <summary>同梱の等幅の字体（Assets/Fonts/NotoSansMonoCJKjp-Regular.otf・OFL 1.1）。</summary>
+    public const string BundledMono = "avares://UwView.Desktop/Assets/Fonts#Noto Sans Mono CJK JP";
+
     // Initialization code. Don't use any Avalonia, third-party APIs or any
     // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
     // yet and stuff might break.
@@ -35,6 +38,10 @@ sealed class Program
             return UwView.Services.FollowTest.Run(new UwView.Services.DesktopDocumentOpener(), s => s.BuildIndexAsync(),
                 args[1..], CliLanguage.IsJapanese(CliLanguage.FreeSettingsFolder));
         }
+
+        // 本文（ログ）とコマンドラインの等幅に、同梱の字体を先に使う（日本語も持つ等幅。PC に無くても同じ字で描き、
+        // 日本語と数字・英字の基準線がそろう）
+        UwView.Services.ViewFont.BundledFamily ??= BundledMono;
 
         // 支援の案内（帯）は無料版の本体だけが出す（同じ部品を使う別のアプリでは出ない。指示-20261113-05）
         UwView.Core.SupportPrompt.Available = true;
