@@ -475,3 +475,6 @@ distFinderScope/
 
 # 手元だけの配布ビルド設定（公証のプロファイル名など）
 build/local.env
+
+# 削除待ち（消す前にいったん移す置き場。git に入れない）
+_to_delete/
