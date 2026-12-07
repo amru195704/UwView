@@ -7,7 +7,7 @@
 ### 🐧 Linux
 
 - **libicu（ICU のライブラリ）が入っていない Linux で UwView を起動すると、エラーの詳細を出して落ちていました。** 画面（DISPLAY）の無い所では `uvf` を使うよう案内して終わります。画面はあるが libicu が無い所では、libicu を入れるよう案内して終わります。
-- 画面用のライブラリ（libfontconfig など）が入っていないサーバーでも、同じように案内を出して終わります（v2.0.2 まではエラーの詳細を出して落ちていました）。
+- 画面用のライブラリ（libfontconfig など）が入っていないサーバーでも、同じように案内を出して終わります（v2.0.1 まではエラーの詳細を出して落ちていました）。
 - **画面の無い所で `uvf -open` を実行すると、何も開かないまま成功（終了コード 0）で終わっていました。** 案内を出して、失敗（終了コード 2）で終わります。
 - libicu の無い Linux で、手がかりになる文字を含まない正規表現を大きなファイル（256MB 以上）に当てると、`uvf` が落ちていました。落ちずに探します。
 - 英語の画面で、右下の処理時間の表示のかっこが別の記号に化けていました（`Last: Open 41 ms (3 lines)` と出ます）。コマンドラインの窓の区切りも、英語では半角にしました。
@@ -57,7 +57,7 @@ fd3d4c6d49defb86ff617ac81febbb7c00f6a89fdfced974e61ae72de4a213fb  UwView-2.0.2-w
 ### 🐧 Linux
 
 - **On Linux without libicu (the ICU library), starting UwView crashed with an error dump.** Where there is no screen (DISPLAY), it now tells you to use `uvf` and exits. Where there is a screen but no libicu, it tells you to install libicu and exits.
-- On servers without the libraries the screen needs (libfontconfig and so on), it also prints a message and exits (through v2.0.2 it crashed with an error dump).
+- On servers without the libraries the screen needs (libfontconfig and so on), it also prints a message and exits (through v2.0.1 it crashed with an error dump).
 - **Running `uvf -open` where there is no screen ended with success (exit code 0) although nothing was opened.** It now prints a message and ends with failure (exit code 2).
 - On Linux without libicu, `uvf` crashed when a regular expression with no literal text to look for was run on a large file (256 MB or more). It now searches without crashing.
 - In the English screen, the parentheses in the timing shown at the bottom right were replaced by another symbol (it now shows `Last: Open 41 ms (3 lines)`). The separators in the Command Line window are also half-width in English.
