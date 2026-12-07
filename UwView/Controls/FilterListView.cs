@@ -43,6 +43,7 @@ public sealed class FilterListView : Control
     // メイン（TextView）と同じフォント（設定で選べる。WASM では同梱の Noto Sans JP に落ちる）。
     private static Typeface _typeface => ViewFont.Typeface;
     private double _lineHeight;
+    private double _baseline;      // 行の基準線（RowMetrics。_lineHeight と一緒に測る）
     private double _charWidth;
 
     private IReadOnlyList<FilterRow>? _rows;
@@ -559,7 +560,10 @@ public sealed class FilterListView : Control
     private FormattedText Measure()
     {
         var ft = MakeText("0000");
-        _lineHeight = Math.Ceiling(ft.Height);
+        // 高さと基準線は日本語も入れた見本で測る（日本語を持たない字体でも、全部の行を同じ高さ・同じ基準線にする。RowMetrics）
+        var row = MakeText(RowMetrics.Sample);
+        _lineHeight = Math.Ceiling(Math.Max(ft.Height, row.Height));
+        _baseline = row.Baseline;
         _charWidth = ft.WidthIncludingTrailingWhitespace / 4.0;
         return ft;
     }
@@ -617,14 +621,14 @@ public sealed class FilterListView : Control
             if (hitText.Length > 0)
             {
                 var ft = MakeText(hitText, HitNumberBrush);
-                ctx.DrawText(ft, new Point(hitRight - ft.WidthIncludingTrailingWhitespace, y));
+                ctx.DrawText(ft, new Point(hitRight - ft.WidthIncludingTrailingWhitespace, y + RowMetrics.Shift(_baseline, ft)));
             }
 
             string lineText = row.LineNumberText;
             if (lineText.Length > 0)
             {
                 var ft = MakeText(lineText, LineNumberBrush);
-                ctx.DrawText(ft, new Point(lineRight - ft.WidthIncludingTrailingWhitespace, y));
+                ctx.DrawText(ft, new Point(lineRight - ft.WidthIncludingTrailingWhitespace, y + RowMetrics.Shift(_baseline, ft)));
             }
         }
 
@@ -667,7 +671,8 @@ public sealed class FilterListView : Control
                 catch (RegexMatchTimeoutException) { /* 部分ハイライトのまま */ }
             }
 
-            ctx.DrawText(MakeText(text, TextBrush), new Point(bodyX, y));
+            var body = MakeText(text, TextBrush);
+            ctx.DrawText(body, new Point(bodyX, y + RowMetrics.Shift(_baseline, body)));
         }
 
         if (widest > _maxLineWidth)

@@ -85,6 +85,12 @@ public sealed partial class CommandLineViewModel : ObservableObject
     }
 
     private static Localizer L => Localizer.Instance;
+
+    /// <summary>
+    /// 状態の行の区切り。日本語は「・」、英語は半角の「·」（全角の記号は英語の字体に無く、Linux では別の記号に化ける。
+    /// 指示-20261207-03）。
+    /// </summary>
+    private static string Dot => L.Culture.TwoLetterISOLanguageName == "ja" ? " ・ " : " · ";
     private static bool Japanese => L.Culture.TwoLetterISOLanguageName == "ja";
 
     public string Tool => _backend.Tool;
@@ -237,7 +243,7 @@ public sealed partial class CommandLineViewModel : ObservableObject
     /// <summary>結果を窓に出し終えた（画面が呼ぶ）。窓に出すまでの時間を下の行に足す。</summary>
     public void NoteShown(TimeSpan elapsed)
     {
-        if (!_lastCanceled) Status += " ・ " + L.Format("CmdShownIn", Seconds(elapsed));
+        if (!_lastCanceled) Status += Dot + L.Format("CmdShownIn", Seconds(elapsed));
     }
 
     private void ShowFiles(CommandFileList list)
@@ -250,7 +256,7 @@ public sealed partial class CommandLineViewModel : ObservableObject
         if (list.Rows.Count == 0) parts.Add(L["CmdNoFiles"]);
         parts.AddRange(list.Notices);
         if (list.Index is { } index) parts.Add(index);
-        FilesSummary = string.Join(" ・ ", parts);
+        FilesSummary = string.Join(Dot, parts);
         OffersRebuild = list.OffersRebuild;
         _indexShown = list.Index is not null;
         SelectedTab = 0;
@@ -286,8 +292,8 @@ public sealed partial class CommandLineViewModel : ObservableObject
         await using (var stdout = new FileStream(outFile, FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 16))
             (result, stderr) = await RunCoreAsync(argv, stdout, toWindow: true);
         if (result is not null && !_lastCanceled)
-            Status = L.Format("CmdExit", result.ExitCode) + " ・ " + L.Format("CmdRanIn", Seconds(LastElapsed))
-                     + (result.ShowInGui is null ? "" : " ・ " + L["CmdShownInWindow"]);
+            Status = L.Format("CmdExit", result.ExitCode) + Dot + L.Format("CmdRanIn", Seconds(LastElapsed))
+                     + (result.ShowInGui is null ? "" : Dot + L["CmdShownInWindow"]);
         Notice = (openIgnored ? L["CmdOpenIgnored"] + "\n" : "") + stderr;
         ShowOutput(outFile);
         if (result?.Written is { } written && File.Exists(written)) WrittenFile = written;
@@ -372,7 +378,7 @@ public sealed partial class CommandLineViewModel : ObservableObject
             parts.Add(p.FilesTotal > 1 ? L.Format("CmdProgressBytes", FormatSize(p.BytesDone), FormatSize(p.BytesTotal)) : FormatSize(p.BytesTotal));
         if (p.Remaining is { } left) parts.Add(L.Format("CmdProgressRemaining", FormatTime(left)));
         parts.Add(L.Format("CmdProgressElapsed", FormatTime(p.Elapsed)));
-        return string.Join(" ・ ", parts);
+        return string.Join(Dot, parts);
     }
 
     private static string FormatTime(TimeSpan t) => t.TotalSeconds < 60
@@ -430,7 +436,7 @@ public sealed partial class CommandLineViewModel : ObservableObject
             if (stderr.Length > 0) Notice = stderr;
             if (!_lastCanceled)
             {
-                Status = L.Format("CmdSaved", full) + " ・ " + L.Format("CmdRanIn", Seconds(LastElapsed));
+                Status = L.Format("CmdSaved", full) + Dot + L.Format("CmdRanIn", Seconds(LastElapsed));
                 WrittenFile = File.Exists(full) ? full : null;
             }
             return;

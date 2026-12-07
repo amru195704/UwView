@@ -39,7 +39,7 @@ public static class SiteLinks
     public const string Privacy = "https://uvp.y42u.net/privacy-policy/";
     public const string PrivacyEn = "https://uvp.y42u.net/en/privacy-policy-en/";
 
-    /// <summary>GitHub リポジトリ（無料版 UVF の OSS ホーム）。</summary>
+    /// <summary>GitHub リポジトリ（UwView のソースを公開している所）。</summary>
     public const string GitHubRepo = "https://github.com/amru195704/UwView";
 
     /// <summary>

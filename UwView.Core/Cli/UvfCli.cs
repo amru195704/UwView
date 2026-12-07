@@ -65,6 +65,13 @@ public sealed class UvfEnvironment
     /// </summary>
     public string? MultiHandoffPath { get; set; }
 
+    /// <summary>
+    /// 画面を出す先が無いか（Linux で DISPLAY が無い。呼び手が <see cref="DisplayCheck.Missing()"/> で入れる）。
+    /// -open は画面を起動する前にこれを見て、失敗で終わる
+    ///（起動した画面は別のプロセスなので、そちらが案内を出して終わっても uvf は成功で終わっていた。指示-20261207-03）。
+    /// </summary>
+    public bool NoDisplay { get; init; }
+
     public bool Japanese { get; init; } = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja";
 
     /// <summary><c>--version</c> で出す版数（本体が渡す）。</summary>
@@ -476,6 +483,12 @@ public static class UvfCli
 
         // 複数ファイルの -open（実装指示書_uvf複数ファイルGUI表示とタブ §4）。CLI で探して結果を画面へ渡す。
         // 画面は複数ファイルを探し直せないので、先頭の -open でも検索語があればここで探す
+        if (inv.Mode is UvfMode.OpenGui or UvfMode.SearchInGui && env.NoDisplay)
+        {
+            Err(T(DisplayCheck.OpenJa, DisplayCheck.OpenEn));
+            return UvfExit.Error;
+        }
+
         if (many is not null && inv.Mode is UvfMode.OpenGui or UvfMode.SearchInGui)
             return await OpenManyInGuiAsync(many, inv, env, T, Err, ct);
 

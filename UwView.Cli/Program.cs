@@ -35,11 +35,17 @@ namespace UwView.Cli
     {
         private const string Marker = "--uvf";
 
-        public static int Run(string gui, string[] args)
+        /// <param name="withoutIcu">
+        /// 本体を、国際化のライブラリ（ICU）を使わない設定で動かす。Linux の uvf（NativeAOT）が検索を本体に任せるときに付ける。
+        /// uvf 自身は ICU を使わないので libicu の無い Linux でも動くが、任せた先の本体は ICU が無いと落ちていた
+        ///（スタックが出て終了コード 134。指示-20261207-03）。任せた先も uvf と同じ動きにそろえる。
+        /// </param>
+        public static int Run(string gui, string[] args, bool withoutIcu = false)
         {
             var psi = new ProcessStartInfo(gui) { UseShellExecute = false };   // 入出力は引き継ぐ（リダイレクトしない）
             psi.ArgumentList.Add(Marker);
             foreach (string a in args) psi.ArgumentList.Add(a);
+            if (withoutIcu) psi.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
 
             // Ctrl+C は本体にも同時に届く（同じコンソール／プロセスグループ）。本体の後始末を待ってから終わる
             Console.CancelKeyPress += (_, e) => e.Cancel = true;
@@ -115,7 +121,7 @@ namespace UwView.Cli
             // 必須の文字列で絞れない正規表現を大きな入力に当てるときは、JIT で動く本体に任せる
             //（NativeAOT は正規表現をコンパイルできず約 2 倍遅い。CompiledRegexRoute）
             if (UwView.Core.Cli.CompiledRegexRoute.ForUvf(args, out var expanded) && GuiLocator.Find() is { } gui)
-                return MainApp.Run(gui, args);
+                return MainApp.Run(gui, args, withoutIcu: OperatingSystem.IsLinux());
 
             UwView.Core.EncodingDetector.EnsureCodePagesRegistered();
 
@@ -130,6 +136,7 @@ namespace UwView.Cli
                 Japanese = UwView.Core.Cli.CliLanguage.IsJapanese(UwView.Core.Cli.CliLanguage.FreeSettingsFolder),
                 AppVersion = VersionText(),
                 BuildNumber = UwView.Core.AppEdition.BuildNumberOf(typeof(InProcess).Assembly),
+                NoDisplay = UwView.Core.Cli.DisplayCheck.Missing(),   // 画面の無い所の -open は失敗で終わる
                 SupportNotice = true,    // --version／--help の最後に支援の案内を 1 行（本体の RunCli と同じ。指示-20261113-05）
                 Expanded = expanded,     // 任せる判断で広げた一覧（同じ指定なら広げ直さない）
                 // -open: 画面が要るので本体を起動する（検索パターンとファイル、CLI が見つけた結果の置き場所を渡す）

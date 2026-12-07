@@ -156,7 +156,11 @@ public partial class App : Application
     /// <summary>OS からのファイル通知を購読する（対応していないプラットフォームでは何もしない）。</summary>
     private void HookFileActivation()
     {
-        if (ApplicationLifetime is not IActivatableLifetime activatable) return;
+        // 受け口は Application の機能として取る（ApplicationLifetime は受け口を持たないので、そこから取ると
+        // 何も届かず、Mac の「このアプリケーションで開く」・open -a でファイルが開かなかった。指示-20261207-03）
+        var activatable = TryGetFeature(typeof(IActivatableLifetime)) as IActivatableLifetime
+                          ?? ApplicationLifetime as IActivatableLifetime;
+        if (activatable is null) return;
 
         activatable.Activated += (_, e) =>
         {

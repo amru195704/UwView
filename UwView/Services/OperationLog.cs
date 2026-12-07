@@ -83,7 +83,8 @@ public static class OperationLog
     {
         if (Last is not { } e) return "";
         string head = ja ? $"直前: {e.Name} {Format(e.Elapsed)}" : $"Last: {e.Name} {Format(e.Elapsed)}";
-        return e.Detail is { Length: > 0 } d ? $"{head}（{d}）" : head;
+        // 英語は半角のかっこ（全角のかっこは英語の字体に無く、Linux では別の記号に化けた。指示-20261207-03）
+        return e.Detail is { Length: > 0 } d ? (ja ? $"{head}（{d}）" : $"{head} ({d})") : head;
     }
 
     /// <summary>ヒントに出す直近の一覧（時刻つき）。</summary>
@@ -92,7 +93,7 @@ public static class OperationLog
         if (_recent.Count == 0) return ja ? "まだ何も実行していません" : "Nothing has run yet";
         var lines = _recent.Select(e =>
         {
-            string d = e.Detail is { Length: > 0 } s ? $"（{s}）" : "";
+            string d = e.Detail is { Length: > 0 } s ? (ja ? $"（{s}）" : $" ({s})") : "";
             return $"{e.At:HH:mm:ss}  {e.Name}  {Format(e.Elapsed)}{d}";
         });
         string head = ja ? $"直近 {_recent.Count} 件の処理時間" : $"Last {_recent.Count} operations";

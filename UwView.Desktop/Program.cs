@@ -39,26 +39,23 @@ sealed class Program
                 args[1..], CliLanguage.IsJapanese(CliLanguage.FreeSettingsFolder));
         }
 
+        // Linux で画面を出す先（DISPLAY）や libicu が無いときは、落ちる前に案内を出して終わる
+        //（画面の部品を読み込む前・言語や書式に触れる前に見る。LinuxStartCheck）
+        if (LinuxStartCheck.Run("UwView", "uvf", Japanese) is { } failed) return failed;
+
         // 本文（ログ）とコマンドラインの等幅に、同梱の字体を先に使う（日本語も持つ等幅。PC に無くても同じ字で描き、
         // 日本語と数字・英字の基準線がそろう）
         UwView.Services.ViewFont.BundledFamily ??= BundledMono;
 
         // 支援の案内（帯）は無料版の本体だけが出す（同じ部品を使う別のアプリでは出ない。指示-20261113-05）
         UwView.Core.SupportPrompt.Available = true;
-        try
-        {
-            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
-        }
-        catch (Exception ex) when (ex.Message.Contains("XOpenDisplay", StringComparison.Ordinal))
-        {
-            // 画面の無い環境（Linux で DISPLAY が無い）: 例外の中身を出して落ちず、CLI を案内する（UwDiff・UwVCmp と同じ）
-            Console.Error.WriteLine(CliLanguage.IsJapanese(CliLanguage.FreeSettingsFolder)
-                ? "UwView: 画面を出す先（DISPLAY）がありません。画面の無い所では CLI の uvf を使ってください。"
-                : "UwView: no display (DISPLAY is not set). Use the uvf command where there is no screen.");
-            return 1;
-        }
-        return 0;
+        // 画面を出す先や画面用のライブラリ（libfontconfig・libX11 など）が無い Linux では、スタックを出して落ちず、案内を出す
+        return LinuxStartCheck.Guard("UwView", "uvf", Japanese,
+                                     () => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args));
     }
+
+    /// <summary>アプリの設定で選んだ言語が日本語か。</summary>
+    private static bool Japanese() => CliLanguage.IsJapanese(CliLanguage.FreeSettingsFolder);
 
     private static int RunCli(string[] args)
     {
@@ -77,6 +74,7 @@ sealed class Program
             Japanese = CliLanguage.IsJapanese(CliLanguage.FreeSettingsFolder),   // アプリの設定で選んだ言語
             AppVersion = UwView.App.VersionText(typeof(UwView.App).Assembly),    // --version で出す版数
             BuildNumber = UwView.Core.AppEdition.BuildNumberOf(typeof(UwView.App).Assembly),
+            NoDisplay = DisplayCheck.Missing(),   // 画面の無い所の -open は、画面を起動せずに失敗で終わる
             SupportNotice = true,   // --version／--help の最後に支援の案内を 1 行（無料版の uvf だけ。指示-20261113-05）
             // -open: 自分自身を GUI として起動し直す（検索パターンとファイルを渡す）。
             // CLI が先に探して結果を持っていれば、その置き場所も渡す（画面は検索し直さない）

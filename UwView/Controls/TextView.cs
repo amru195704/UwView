@@ -294,6 +294,7 @@ public class TextView : Control
     private static double FontSize => UwView.Services.ViewFont.Size;
     private const double Padding = 4;
     private double _lineHeight;
+    private double _baseline;      // 行の基準線（RowMetrics。_lineHeight と一緒に測る）
     private double _digitWidth;
 
     private ScrollBar? _scroll;
@@ -437,8 +438,11 @@ public class TextView : Control
             if (_lineHeight <= 0)
             {
                 var ft = MakeText("Ag12");
-                _lineHeight = Math.Ceiling(ft.Height);
                 _digitWidth = ft.WidthIncludingTrailingWhitespace / 4.0;
+                // 高さと基準線は日本語も入れた見本で測る（日本語を持たない字体でも、全部の行を同じ高さ・同じ基準線にする。RowMetrics）
+                var row = MakeText(RowMetrics.Sample);
+                _lineHeight = Math.Ceiling(Math.Max(ft.Height, row.Height));
+                _baseline = row.Baseline;
             }
             return _lineHeight;
         }
@@ -1126,7 +1130,7 @@ public class TextView : Control
                 {
                     var num = MakeText(LineLabel?.Invoke(lineNo) ?? lineNo.ToString(CultureInfo.InvariantCulture),
                                        numberBrush);
-                    ctx.DrawText(num, new Point(gutter - Padding - num.Width, gy));
+                    ctx.DrawText(num, new Point(gutter - Padding - num.Width, gy + RowMetrics.Shift(_baseline, num)));
                 }
                 gy += lh;
             }
@@ -1192,7 +1196,10 @@ public class TextView : Control
             if (hlHasFg)
                 DrawColoredText(ctx, text, hlSpans, hlRegex, x, y, textBrush);
             else
-                ctx.DrawText(MakeText(text, textBrush), new Point(x, y));
+            {
+                var body = MakeText(text, textBrush);
+                ctx.DrawText(body, new Point(x, y + RowMetrics.Shift(_baseline, body)));
+            }
             y += lh;
         }
 
@@ -1246,7 +1253,7 @@ public class TextView : Control
             int q = p + 1;
             while (q < n && fg[q] == c) q++;
             var seg = MakeText(text[p..q], c == 0 ? defaultBrush : new SolidColorBrush(ColorFromArgb(c)));
-            ctx.DrawText(seg, new Point(cx, y));
+            ctx.DrawText(seg, new Point(cx, y + RowMetrics.Shift(_baseline, seg)));
             cx += seg.WidthIncludingTrailingWhitespace;
             p = q;
         }

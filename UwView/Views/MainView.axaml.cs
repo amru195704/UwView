@@ -1427,7 +1427,7 @@ public partial class MainView : UserControl
 
         // 行選択の状態（選択行数・保存進捗）をステータスへ追記
         if (TextView.SelectionInfo is { } selInfo)
-            _vm.PositionInfo += "　" + selInfo;
+            _vm.PositionInfo += (Ja ? "　" : "  ") + selInfo;
     }
 
     // ── UI 言語切替（§販売戦略 §4）────────────────────────────

@@ -51,7 +51,7 @@ public partial class MainView
                 string path = session.FilePath;
                 if (ReloadActiveTab(follow: true) is null) { ShowChangeBanner(session); return; }
                 string text = FileFollow.Reloaded(change, path);
-                if (searched) text += "　" + L["SearchAgainAfterReload"];
+                if (searched) text += (Ja ? "　" : "  ") + L["SearchAgainAfterReload"];
                 ShowChangeBanner(text, canReload: false, FileFollow.ReloadedNoticeTime);
                 break;
             case FileFollow.Step.Banner or FileFollow.Step.Wait:

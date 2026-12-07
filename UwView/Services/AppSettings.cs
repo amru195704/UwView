@@ -87,7 +87,7 @@ public sealed class SessionState
     public int ActiveIndex { get; set; }
 }
 
-/// <summary>ライセンスの永続データ（この版では使わない）。</summary>
+/// <summary>ライセンスの記録の入れ物（無料版の UwView では使わない。値は入らない）。</summary>
 public sealed class LicenseData
 {
     public string? Key { get; set; }
@@ -127,7 +127,7 @@ public sealed class AppSettings
     /// <summary>UI 言語（"ja" / "en"）。null なら OS の UI カルチャに従う。</summary>
     public string? Language { get; set; }
 
-    // ── ライセンス（この版では使わない）──
+    // ── ライセンス（無料版の UwView では使わない。値は入らない）──
     public LicenseData License { get; set; } = new();
 
     /// <summary>
