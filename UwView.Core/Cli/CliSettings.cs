@@ -51,14 +51,14 @@ public static class CliSettings
     {
         try
         {
-            var root = File.Exists(settingsPath) && JsonNode.Parse(File.ReadAllText(settingsPath)) is JsonObject existing
+            // 無ければ新しく作る。あるが読めない（権限・大きすぎる・通常のファイルでない）なら、ここで例外になり、書かない
+            // （読めないまま書き戻すと、ほかのキーを失う。2026-12-09 検査 -02 の A-1）
+            var root = SmallFile.ReadForUpdate(settingsPath) is { } text && JsonNode.Parse(text) is JsonObject existing
                 ? existing : new JsonObject();
             root[key] = value;
             Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
-            // 書き切ってから置き換える（途中で落ちても設定を壊さない）
-            string tmp = settingsPath + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
-            File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(tmp, settingsPath, overwrite: true);
+            // 書き切ってから置き換える（途中で落ちても設定を壊さない。リンクは切らず、権限は保つ）
+            SmallFile.WriteText(settingsPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             return true;
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
@@ -85,7 +85,7 @@ public static class CliSettings
     {
         try
         {
-            if (File.Exists(settingsPath) && JsonNode.Parse(File.ReadAllText(settingsPath)) is JsonObject root)
+            if (UwView.Core.SmallFile.CanRead(settingsPath) && JsonNode.Parse(UwView.Core.SmallFile.ReadText(settingsPath)) is JsonObject root)
                 return root[key];
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }

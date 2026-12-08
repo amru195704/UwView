@@ -478,3 +478,6 @@ build/local.env
 
 # 削除待ち（消す前にいったん移す置き場。git に入れない）
 _to_delete/
+
+# テストの入力（合成した行だけのログ。*.log の例外。指示-20261208-02 の 6）
+!**/TestData/sample.log

@@ -41,7 +41,7 @@ sealed class Program
 
         // Linux で画面を出す先（DISPLAY）や libicu が無いときは、落ちる前に案内を出して終わる
         //（画面の部品を読み込む前・言語や書式に触れる前に見る。LinuxStartCheck）
-        if (LinuxStartCheck.Run("UwView", "uvf", Japanese) is { } failed) return failed;
+        if (LinuxStartCheck.Run("UwView", "uvf", Japanese, CliLanguage.FreeSettingsFolder) is { } failed) return failed;
 
         // 本文（ログ）とコマンドラインの等幅に、同梱の字体を先に使う（日本語も持つ等幅。PC に無くても同じ字で描き、
         // 日本語と数字・英字の基準線がそろう）
@@ -93,11 +93,21 @@ sealed class Program
 
     // Avalonia configuration, don't remove; also used by visual designer.
     public static AppBuilder BuildAvaloniaApp()
-        => AppBuilder.Configure<App>()
+    {
+        AppBuilder b = AppBuilder.Configure<App>()
             .UsePlatformDetect()
 #if DEBUG
             .WithDeveloperTools()
 #endif
             .WithInterFont()
             .LogToTrace();
+        // Linux: 日本語の字体が PC に無いと、メニュー・ボタン・状態表示の日本語が「≣」になる。画面の文字の字体（Inter）に無い字は、
+        // 同梱の字体で描く（本文と同じ Noto Sans Mono CJK JP。mac・Windows は OS の日本語の字体のまま。指示-20261208-02 の 2）
+        if (OperatingSystem.IsLinux())
+            b = b.With(new Avalonia.Media.FontManagerOptions
+            {
+                FontFallbacks = [new Avalonia.Media.FontFallback { FontFamily = new Avalonia.Media.FontFamily(BundledMono) }],
+            });
+        return b;
+    }
 }

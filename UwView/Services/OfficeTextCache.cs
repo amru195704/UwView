@@ -50,7 +50,7 @@ public static class OfficeTextCache
             string? dir = Path.GetDirectoryName(Path.GetFullPath(path));
             if (dir is null || !string.Equals(Path.GetDirectoryName(dir), Path.GetFullPath(Root), StringComparison.Ordinal)) return null;
             string source = Path.Combine(dir, SourceFile);
-            return File.Exists(source) ? File.ReadAllText(source, Encoding.UTF8).Trim() : null;
+            return UwView.Core.SmallFile.CanRead(source) ? UwView.Core.SmallFile.ReadText(source).Trim() : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }

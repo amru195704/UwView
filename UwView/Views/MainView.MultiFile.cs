@@ -89,7 +89,7 @@ public partial class MainView
     {
         if (_multi is not { HasSearch: true } set) return;
         if (_multiResultsWindow is not null) { _multiResultsWindow.Activate(); return; }
-        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        if (TopLevel.GetTopLevel(this) is not Window owner || !CanOwnWindows(owner)) return;
 
         if (_multiResultsVm is null)
         {
@@ -151,7 +151,7 @@ public partial class MainView
     {
         if (_multi is not { } set) return;
         if (_fileListWindow is not null) { _fileListWindow.Activate(); return; }
-        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        if (TopLevel.GetTopLevel(this) is not Window owner || !CanOwnWindows(owner)) return;
 
         var items = set.Files.Select((f, i) => new FileListItem(
             (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), f.Display, f.Path,

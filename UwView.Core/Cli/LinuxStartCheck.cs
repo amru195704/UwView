@@ -12,7 +12,10 @@ namespace UwView.Core.Cli;
 /// 「画面がありません。uvf を使ってください」の案内まで届かなかった（指示-20261207-03）。
 /// そこで、起動してすぐ、画面の部品を読み込む前・言語や書式に触れる前にここで確かめる。
 /// </para>
-/// <para>ICU が無いときは、言語・書式に触れる処理（数値の書式・Console・設定の読み込み）を使わない。</para>
+/// <para>
+/// ICU が無いときは、言語・書式に触れる処理（数値の書式・Console・ふつうの設定の読み込み）を使わない。
+/// 設定で選んだ言語だけは、設定ファイルをバイトのまま読んで見る（<see cref="LanguageInSettings"/>。指示-20261208-04 の 4）。
+/// </para>
 /// </summary>
 public static class LinuxStartCheck
 {
@@ -20,17 +23,20 @@ public static class LinuxStartCheck
     /// <param name="app">案内の先頭に出すアプリの名前。</param>
     /// <param name="cli">画面の無い所で使うよう案内するコマンドの名前。</param>
     /// <param name="japaneseFromSettings">アプリの設定で選んだ言語が日本語か（ICU があるときだけ呼ぶ）。</param>
-    public static int? Run(string app, string cli, Func<bool> japaneseFromSettings)
+    /// <param name="settingsFolder">設定フォルダの名前（UwView・UwViewPro）。ICU が無いときに、設定で選んだ言語を見るのに使う。</param>
+    public static int? Run(string app, string cli, Func<bool> japaneseFromSettings, string? settingsFolder = null)
     {
         if (!OperatingSystem.IsLinux()) return null;
         bool noDisplay = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"));
         bool noIcu = IcuMissing();
         if (!noDisplay && !noIcu) return null;
 
-        // ICU が無いときは設定を読まず（読むと落ちる）、環境変数の言語で決める
+        // ICU が無いときは、ふつうの読み方で設定を読むと落ちる。設定で選んだ言語はバイトのまま読み、
+        // 選んでいなければ（読めなければ）環境変数の言語で決める。ICU のある所と同じく、設定で選んだ言語が勝つ
         bool ja = noIcu
-            ? Japanese(Environment.GetEnvironmentVariable("LC_ALL"), Environment.GetEnvironmentVariable("LC_MESSAGES"),
-                       Environment.GetEnvironmentVariable("LANG"))
+            ? JapaneseWithoutIcu(settingsFolder is null ? null : LanguageInSettingsFile(SettingsPath(settingsFolder)),
+                                 Environment.GetEnvironmentVariable("LC_ALL"), Environment.GetEnvironmentVariable("LC_MESSAGES"),
+                                 Environment.GetEnvironmentVariable("LANG"))
             : japaneseFromSettings();
         WriteError(Message(app, cli, ja, noDisplay));
         return 1;
@@ -58,6 +64,148 @@ public static class LinuxStartCheck
         foreach (string? v in values)
             if (!string.IsNullOrEmpty(v)) return v.StartsWith("ja", StringComparison.Ordinal);
         return false;
+    }
+
+    /// <summary>ICU が無いときの言語。設定で選んだ言語（ja・en）があればそれ、無ければ環境変数の言語。</summary>
+    public static bool JapaneseWithoutIcu(string? settingsLanguage, params string?[] env) => settingsLanguage switch
+    {
+        "ja" => true,
+        "en" => false,
+        _ => Japanese(env),
+    };
+
+    /// <summary>
+    /// 設定ファイルの場所（$XDG_CONFIG_HOME か ~/.config の下）。Linux だけで使う。決められなければ null。
+    /// 例外を投げない（ICU が無いと、例外の文を作る所でも落ちる）。
+    /// </summary>
+    private static string? SettingsPath(string settingsFolder)
+    {
+        string? root = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        if (string.IsNullOrEmpty(root) || root[0] != '/')
+        {
+            string? home = Environment.GetEnvironmentVariable("HOME");
+            if (string.IsNullOrEmpty(home) || home[0] != '/') return null;
+            root = home.TrimEnd('/') + "/.config";
+        }
+        return root.TrimEnd('/') + "/" + settingsFolder + "/settings.json";
+    }
+
+    /// <summary>設定ファイルで選んだ言語（"ja"・"en"）。無い・読めない・選んでいないなら null。</summary>
+    internal static string? LanguageInSettingsFile(string? path)
+    {
+        if (path is null) return null;
+        // .NET のファイルの部品は使わず、OS の関数で読む。理由は 2 つ:
+        //   1. 例外で失敗を知ると、ICU の無い所では例外の文を作る所で落ちる（権限の無い設定ファイルで確かめた）。
+        //   2. 設定ファイルの場所に名前付きパイプなどが置かれていると、ふつうに開くと相手を待ち続けて起動が返らない
+        //      （2026-12-08 検査 -05 の気づき 2）。待たない開き方をして、通常のファイルと分かってから読む。
+        // どこかで安全に読めなければ null（＝環境変数の言語で決める）。
+        try
+        {
+            int fd = open(path, 0x0 /* O_RDONLY */ | 0x800 /* O_NONBLOCK */ | 0x100 /* O_NOCTTY */ | 0x80000 /* O_CLOEXEC */);
+            if (fd < 0) return null;                       // 無い・権限が無い
+            try
+            {
+                long size = RegularFileSize(fd);
+                if (size <= 0) return null;                // 通常のファイルでない・空・種類を確かめられない
+                byte[] buf = new byte[(int)Math.Min(size, MaxSettingsBytes)];   // 設定は数 KB。大きすぎる物は先頭だけ見る
+                int n = 0;
+                while (n < buf.Length)
+                {
+                    nint got;
+                    unsafe { fixed (byte* p = buf) got = read(fd, p + n, (nint)(buf.Length - n)); }
+                    if (got <= 0) break;
+                    n += (int)got;
+                }
+                return LanguageInSettings(buf.AsSpan(0, n));
+            }
+            finally { close(fd); }
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return null; }
+    }
+
+    /// <summary>設定ファイルを読む上限（これより先は見ない）。</summary>
+    private const int MaxSettingsBytes = 1 << 20;
+
+    /// <summary>
+    /// 開いたファイルが通常のファイルなら大きさ、そうでなければ（フォルダ・名前付きパイプ・デバイス・ソケット）-1。
+    /// OS の statx を使う（どの CPU でも同じ並びの構造体。古い libc で statx が無ければ、確かめられないので -1）。
+    /// </summary>
+    private static unsafe long RegularFileSize(int fd)
+    {
+        IntPtr libc = IntPtr.Zero;
+        if (!NativeLibrary.TryLoad("libc.so.6", out libc) && !NativeLibrary.TryLoad("libc", out libc)) return -1;
+        if (!NativeLibrary.TryGetExport(libc, "statx", out IntPtr statx)) return -1;
+        byte* st = stackalloc byte[256];
+        new Span<byte>(st, 256).Clear();
+        byte empty = 0;
+        const int AtEmptyPath = 0x1000;
+        const uint StatxType = 0x1, StatxSize = 0x200;
+        var call = (delegate* unmanaged<int, byte*, int, uint, byte*, int>)statx;
+        if (call(fd, &empty, AtEmptyPath, StatxType | StatxSize, st) != 0) return -1;
+        uint mask = *(uint*)st;
+        if ((mask & StatxType) == 0 || (mask & StatxSize) == 0) return -1;
+        ushort mode = *(ushort*)(st + 28);
+        if ((mode & 0xF000) != 0x8000 /* S_IFREG */) return -1;
+        ulong size = *(ulong*)(st + 40);
+        return size > long.MaxValue ? long.MaxValue : (long)size;
+    }
+
+    [DllImport("libc", EntryPoint = "open")]
+    private static extern int open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
+
+    [DllImport("libc", EntryPoint = "read")]
+    private static extern unsafe nint read(int fd, byte* buf, nint count);
+
+    [DllImport("libc", EntryPoint = "close")]
+    private static extern int close(int fd);
+
+    /// <summary>
+    /// 設定ファイルの中身（UTF-8 の JSON）から、いちばん外の <c>"Language"</c> の値を取り出す。"ja"・"en" 以外は null。
+    /// JSON の部品を使わず、バイトを前から見るだけ（ICU が無い所でも落ちない。壊れた JSON でも例外を投げない）。
+    /// </summary>
+    public static string? LanguageInSettings(ReadOnlySpan<byte> json)
+    {
+        ReadOnlySpan<byte> key = "Language"u8;
+        int depth = 0;
+        for (int i = 0; i < json.Length; i++)
+        {
+            byte c = json[i];
+            if (c == (byte)'{' || c == (byte)'[') { depth++; continue; }
+            if (c == (byte)'}' || c == (byte)']') { depth--; continue; }
+            if (c != (byte)'"') continue;
+
+            int start = i + 1, end = StringEnd(json, start);
+            if (end < 0) return null;
+            i = end;
+            if (depth != 1 || !json[start..end].SequenceEqual(key)) continue;
+
+            int j = SkipSpace(json, end + 1);
+            if (j >= json.Length || json[j] != (byte)':') continue;      // 値の側の "Language" だった
+            j = SkipSpace(json, j + 1);
+            if (j >= json.Length || json[j] != (byte)'"') return null;   // null・数など＝選んでいない
+            int vEnd = StringEnd(json, j + 1);
+            if (vEnd < 0) return null;
+            ReadOnlySpan<byte> v = json[(j + 1)..vEnd];
+            return v.SequenceEqual("ja"u8) ? "ja" : v.SequenceEqual("en"u8) ? "en" : null;
+        }
+        return null;
+    }
+
+    /// <summary>文字列の終わりの引用符の位置（無ければ -1）。<c>\"</c> は終わりに数えない。</summary>
+    private static int StringEnd(ReadOnlySpan<byte> json, int from)
+    {
+        for (int i = from; i < json.Length; i++)
+        {
+            if (json[i] == (byte)'\\') { i++; continue; }
+            if (json[i] == (byte)'"') return i;
+        }
+        return -1;
+    }
+
+    private static int SkipSpace(ReadOnlySpan<byte> json, int from)
+    {
+        while (from < json.Length && json[from] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') from++;
+        return from;
     }
 
     /// <summary>ICU を使わない設定（その場合は libicu が無くても落ちない）か。</summary>

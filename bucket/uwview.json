@@ -1,5 +1,5 @@
 {
-    "version": "2.0.1",
+    "version": "2.0.2",
     "description": "Open and search huge text/log files (verified up to 258 GB). GUI viewer plus the uvf command.",
     "homepage": "https://github.com/amru195704/UwView",
     "license": {
@@ -8,12 +8,12 @@
     },
     "architecture": {
         "64bit": {
-            "url": "https://github.com/amru195704/UwView/releases/download/v2.0.1/UwView-2.0.1-win-x64.zip",
-            "hash": "ae0699243ec0342663b2414446808a3588dec1e7bc420e8a131d70f651ccab70"
+            "url": "https://github.com/amru195704/UwView/releases/download/v2.0.2/UwView-2.0.2-win-x64.zip",
+            "hash": "f3ae4936ae7d97116795c7c9c771bfddb4d7054d0cd59de5b76479d51cf1505f"
         },
         "arm64": {
-            "url": "https://github.com/amru195704/UwView/releases/download/v2.0.1/UwView-2.0.1-win-arm64.zip",
-            "hash": "7f984f1f9d0885eb2e40bc9e7a1e2c1660370a3e1faffd430b59f240634d1a79"
+            "url": "https://github.com/amru195704/UwView/releases/download/v2.0.2/UwView-2.0.2-win-arm64.zip",
+            "hash": "7c269db9243c6b89dd9b6dc227008bd32c7b732892548cbe2452d83717c23200"
         }
     },
     "bin": "uvf.exe",

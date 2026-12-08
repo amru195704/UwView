@@ -139,7 +139,7 @@ public partial class MainView : UserControl
         {
             // OS から「これを開け」と言われたときの受け口を差し込む。
             // 起動後に Finder から開かれた場合はここが呼ばれる（タブが増える）
-            App.RequestOpenFiles = paths => _ = OpenPathsAsync(paths.ToList());
+            App.RequestOpenFiles = paths => _ = OpenFromOsAsync(paths.ToList());
 
             // 起動の引数と、画面ができる前に届いた分を合わせて開く。
             // ダブルクリック起動では argv ではなく Apple Event で届くので、両方を見る
@@ -641,6 +641,9 @@ public partial class MainView : UserControl
     /// <summary>検索結果一覧が出ているか（自動テスト用）。</summary>
     internal bool FilterResultsOpen => _filterResultsWindow is not null || _filterResultsView is not null;
 
+    /// <summary>この窓を親にして、別の窓を出せるか（閉じた窓・見えていない窓を親にすると Avalonia が例外を投げる）。</summary>
+    public static bool CanOwnWindows(Window owner) => owner.IsVisible && owner.PlatformImpl is not null;
+
     private void OpenFilterResults()
     {
         if (_filterResultsWindow is not null)             // デスクトップ: 既に開いていれば前面へ
@@ -668,6 +671,9 @@ public partial class MainView : UserControl
 
         if (TopLevel.GetTopLevel(this) is Window owner)   // デスクトップ: 別ウィンドウ
         {
+            // 終了の途中（本体の窓がもう閉じている）に呼ばれることがある: 検索の完了の小窓を出したまま終了すると、
+            // その小窓が閉じた合図でここに来る。閉じた窓を親にすると例外で落ちるので、何もしない（指示-20261208-02 の 1）
+            if (!CanOwnWindows(owner)) return;
             _filterResultsWindow = new FilterResultsWindow(_filterResultsVm);
             _filterResultsWindow.Closed += (_, _) => _filterResultsWindow = null;
             _filterResultsWindow.Show(owner);
@@ -891,6 +897,41 @@ public partial class MainView : UserControl
     /// 戻り値は開いたタブ（失敗・中止なら null）。null のままなら選択肢はグレーアウト。
     /// </summary>
     public static Func<MainView, string, CompressedKind, Task<DocumentTabViewModel?>>? ConvertAndOpenHandler { get; set; }
+
+
+    /// <summary>起動のときに開いている途中のファイル。同じ物が OS の合図で後から届いても、もう 1 つ開かない。</summary>
+    private readonly System.Collections.Generic.List<string> _startupOpening = [];
+
+    /// <summary>
+    /// 起動のときに開くファイルから、重なりを除く（指示-20261208-04 の 1）。
+    /// macOS は、起動の引数に付けたファイルを「開け」の合図でも届けるので、同じファイルが 2 回並ぶ。
+    /// </summary>
+    internal static System.Collections.Generic.List<string> DistinctPaths(System.Collections.Generic.IEnumerable<string> paths)
+    {
+        var list = new System.Collections.Generic.List<string>();
+        foreach (string p in paths)
+            if (!list.Exists(q => SamePath(q, p))) list.Add(p);
+        return list;
+    }
+
+    /// <summary>
+    /// OS から渡されたファイルを開く（Finder の「このアプリケーションで開く」・ドラッグ・open -a）。
+    /// もう開いているファイルは、タブを増やさずにそのタブへ移る（指示-20261208-02 の 3）。
+    /// </summary>
+    internal async Task OpenFromOsAsync(System.Collections.Generic.IReadOnlyList<string> paths)
+    {
+        if (_vm is null) return;
+        var fresh = new System.Collections.Generic.List<string>();
+        UwView.ViewModels.DocumentTabViewModel? already = null;
+        foreach (string path in paths)
+        {
+            if (_vm.Tabs.FirstOrDefault(t => SamePath(t.FilePath, path)) is { } open) already = open;
+            else if (_startupOpening.Exists(p => SamePath(p, path))) continue;   // 起動の引数で開いている途中
+            else if (!fresh.Exists(p => SamePath(p, path))) fresh.Add(path);
+        }
+        if (fresh.Count > 0) await OpenPathsAsync(fresh);
+        else if (already is not null) _vm.ActiveTab = already;
+    }
 
     /// <summary>パスをまとめて開く。圧縮ファイルは方式を尋ねてから開く。</summary>
     public async Task OpenPathsAsync(System.Collections.Generic.IReadOnlyList<string> paths)
@@ -1180,10 +1221,12 @@ public partial class MainView : UserControl
             return;
         }
 
-        var existing = fileArgs.Where(System.IO.File.Exists).ToList();
+        var existing = DistinctPaths(fileArgs.Where(System.IO.File.Exists));
         if (existing.Count > 0)
         {
-            await OpenPathsAsync(existing); // 指定ファイルのみ・確認なし・復元しない（§2-3）
+            _startupOpening.AddRange(existing);
+            try { await OpenPathsAsync(existing); } // 指定ファイルのみ・確認なし・復元しない（§2-3）
+            finally { _startupOpening.Clear(); }
             // uvf -open から検索パターンが来ていれば、開いたファイルで検索まで行う
             if (UwView.App.PendingCliSearch is { } pattern)
             {

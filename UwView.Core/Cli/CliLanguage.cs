@@ -6,7 +6,7 @@ namespace UwView.Core.Cli;
 /// CLI の表示言語。<b>アプリの設定で選んだ言語</b>を使う（9.14修正）。
 ///
 /// 規則は画面（App の ResolveLanguage）と同じ: 設定ファイルの <c>Language</c>（"ja" / "en"）、
-/// 未設定なら OS の表示言語（日本語以外は英語）。CLI は設定を<b>読むだけ</b>で書かない。
+/// 未設定なら OS の表示言語（日本語以外は英語。<see cref="OsLanguage"/>——画面も同じ関数で決める）。CLI は設定を<b>読むだけ</b>で書かない。
 /// </summary>
 public static class CliLanguage
 {
@@ -21,5 +21,5 @@ public static class CliLanguage
     public static bool IsJapaneseFromSettings(string settingsPath)
         => CliSettings.ReadStringFrom(settingsPath, "Language") is { } language && !string.IsNullOrWhiteSpace(language)
             ? language == "ja"
-            : CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja";
+            : OsLanguage.IsJapanese();
 }

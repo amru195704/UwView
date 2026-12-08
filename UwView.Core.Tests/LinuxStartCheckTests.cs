@@ -43,6 +43,87 @@ public class LinuxStartCheckTests
         Assert.False(LinuxStartCheck.InvariantRequested(null, null));
     }
 
+    /// <summary>
+    /// libicu の無い所でも、設定で選んだ言語が環境変数（LANG など）に勝つ（指示-20261208-04 の 4）。
+    /// 設定ファイルは JSON の部品を使わずにバイトで読む（libicu が無いと、ふつうの読み方は落ちる）。
+    /// </summary>
+    [Fact]
+    public void libicuが無くても設定で選んだ言語が勝つ()
+    {
+        static string? L(string json) => LinuxStartCheck.LanguageInSettings(System.Text.Encoding.UTF8.GetBytes(json));
+
+        Assert.Equal("en", L("{\"Language\":\"en\"}"));
+        Assert.Equal("ja", L("{\n  \"Theme\": \"Dark\",\n  \"Language\" :\t\"ja\",\n  \"X\": 1\n}"));
+        Assert.Equal("ja", L("\uFEFF{\"Language\":\"ja\"}"));                          // BOM 付き
+        Assert.Null(L("{\"Language\":null}"));                                           // 選んでいない
+        Assert.Null(L("{\"Language\":\"\"}"));
+        Assert.Null(L("{\"Language\":\"fr\"}"));                                         // 知らない言語は選んでいない扱い（画面と同じ）
+        Assert.Null(L("{\"Theme\":\"Dark\"}"));
+        Assert.Null(L(""));
+        // 入れ子の中・値の側・文字列の中の "Language" は見ない
+        Assert.Null(L("{\"LastSession\":{\"Language\":\"en\"}}"));
+        Assert.Equal("ja", L("{\"A\":{\"Language\":\"en\"},\"B\":[\"Language\",\"en\"],\"Language\":\"ja\"}"));
+        Assert.Equal("ja", L("{\"Note\":\"Language\",\"Language\":\"ja\"}"));
+        Assert.Equal("en", L("{\"Note\":\"a\\\"b {[ \\\\\",\"Language\":\"en\"}"));   // 文字列の中の引用符・かっこ
+        // 壊れていても例外を投げない
+        Assert.Null(L("{\"Language\":\"ja"));
+        Assert.Null(L("{\"Language\""));
+        Assert.Null(L("}}}]]\"Language\":\"ja\""));
+        Assert.Null(L("{\"Language"));
+
+        // 設定で選んだ言語があればそれ、無ければ環境変数（LC_ALL → LC_MESSAGES → LANG）
+        Assert.False(LinuxStartCheck.JapaneseWithoutIcu("en", null, null, "ja_JP.UTF-8"));
+        Assert.True(LinuxStartCheck.JapaneseWithoutIcu("ja", "C", null, "en_US.UTF-8"));
+        Assert.True(LinuxStartCheck.JapaneseWithoutIcu(null, null, null, "ja_JP.UTF-8"));
+        Assert.False(LinuxStartCheck.JapaneseWithoutIcu(null, "C", null, "ja_JP.UTF-8"));
+    }
+
+    /// <summary>
+    /// 設定ファイルは通常のファイルだけを読む。名前付きパイプ・フォルダ・デバイスは、待たずに「読めない」として返す
+    /// （2026-12-08 検査 -05 の気づき 2: 名前付きパイプだと、開く所で相手を待ち続けて起動が返らなかった）。
+    /// OS の関数（open・statx・read）を使うので Linux だけで確かめる。
+    /// </summary>
+    [Fact]
+    public async Task 設定ファイルが通常のファイルでなければ待たずに読めない扱い()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        string dir = Path.Combine(Path.GetTempPath(), "uvf-startcheck-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string file = Path.Combine(dir, "settings.json");
+            File.WriteAllText(file, "{\"Language\":\"en\"}");
+            Assert.Equal("en", LinuxStartCheck.LanguageInSettingsFile(file));
+
+            string empty = Path.Combine(dir, "empty.json");
+            File.WriteAllText(empty, "");
+            Assert.Null(LinuxStartCheck.LanguageInSettingsFile(empty));
+            Assert.Null(LinuxStartCheck.LanguageInSettingsFile(Path.Combine(dir, "none.json")));
+            Assert.Null(LinuxStartCheck.LanguageInSettingsFile(dir));              // フォルダ
+            Assert.Null(LinuxStartCheck.LanguageInSettingsFile("/dev/zero"));     // デバイス（読めば終わらない）
+            Assert.Null(LinuxStartCheck.LanguageInSettingsFile(null));
+
+            // 通常のファイルへのリンクは読む
+            string link = Path.Combine(dir, "link.json");
+            File.CreateSymbolicLink(link, file);
+            Assert.Equal("en", LinuxStartCheck.LanguageInSettingsFile(link));
+
+            // 名前付きパイプ（書く相手がいない）: 待たずに返る
+            string fifo = Path.Combine(dir, "fifo.json");
+            using (var mk = System.Diagnostics.Process.Start("mkfifo", fifo)) mk.WaitForExit();
+            Assert.True(File.Exists(fifo));
+            var read = Task.Run(() => LinuxStartCheck.LanguageInSettingsFile(fifo));
+            Assert.Same(read, await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(5))));   // 5 秒待っても返らなければ失敗
+            Assert.Null(await read);
+
+            // 大きなファイルは先頭（1 MiB）だけ見る
+            string big = Path.Combine(dir, "big.json");
+            File.WriteAllText(big, "{\"Pad\":\"" + new string('x', 2 << 20) + "\",\"Language\":\"en\"}");
+            Assert.Null(LinuxStartCheck.LanguageInSettingsFile(big));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     [Fact]
     public void 足りないライブラリの名前を例外から取り出す()
     {

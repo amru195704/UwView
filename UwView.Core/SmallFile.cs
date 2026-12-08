@@ -1,0 +1,333 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace UwView.Core;
+
+/// <summary>その場所に何があるか（読む・書く前の見分け）。</summary>
+public enum SmallFileState
+{
+    /// <summary>何も無い（リンクで、その先が無いときも含む）。書けば新しく作られる。</summary>
+    Missing,
+    /// <summary>通常のファイルで、上限以内で、読める。</summary>
+    Readable,
+    /// <summary>何かはあるが読めない（権限・大きすぎる・フォルダ・名前付きパイプ・デバイス・ほかのプログラムが独占・リンクの輪）。</summary>
+    Unreadable,
+}
+
+/// <summary>
+/// 設定・ライセンスなどの小さなファイルを、待たされずに読み、中身を失わずに書く。
+/// <para>
+/// 読む: <c>File.ReadAllText</c> は、その場所が名前付きパイプだと書き手が現れるまで返らず、
+/// <c>/dev/zero</c> のような終わりの無いデバイスだとメモリが尽きるまで読み続ける。
+/// ここでは、開くときに待たず、通常のファイルと分かった物だけを、長さの分だけ（上限まで）読む。
+/// </para>
+/// <para>
+/// 書く: 「無い」と「あるが読めない」を分ける。あるが読めない物には書かない（<see cref="IOException"/>）。
+/// 読めないまま書き戻すと、そこにあった設定・ライセンスの記録を黙って失うため。
+/// リンクは切らず（リンク先の実体を置き換える）、今あるファイルの権限は保つ。
+/// </para>
+/// </summary>
+public static class SmallFile
+{
+    /// <summary>読む上限（既定）。これより大きい物は設定・ライセンスではないものとして読まない（書きもしない）。</summary>
+    public const int DefaultMaxBytes = 16 << 20;
+
+    // ── 読む ──
+
+    /// <summary>中身を返す。無い・通常のファイルでない・大きすぎる・読めないときは null（待たない・例外にしない）。</summary>
+    public static byte[]? TryReadBytes(string? path, int maxBytes = DefaultMaxBytes)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        try
+        {
+            using var stream = OpenRegular(path, maxBytes);
+            if (stream is null) return null;
+            var bytes = new byte[(int)stream.Length];
+            int done = 0;
+            while (done < bytes.Length)
+            {
+                int n = stream.Read(bytes, done, bytes.Length - done);
+                if (n <= 0) break;
+                done += n;
+            }
+            return done == bytes.Length ? bytes : bytes[..done];
+        }
+        catch (Exception e) when (IsFileFailure(e))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>文字として返す（先頭の BOM で UTF-8・UTF-16・UTF-32 を見分ける。<c>File.ReadAllText</c> と同じ）。読めなければ null。</summary>
+    public static string? TryReadText(string? path, int maxBytes = DefaultMaxBytes)
+    {
+        var bytes = TryReadBytes(path, maxBytes);
+        if (bytes is null) return null;
+        using var reader = new StreamReader(new MemoryStream(bytes, writable: false), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>行に分けて返す（<c>File.ReadAllLines</c> と同じ分け方）。読めなければ null。</summary>
+    public static string[]? TryReadLines(string? path, int maxBytes = DefaultMaxBytes)
+    {
+        var text = TryReadText(path, maxBytes);
+        if (text is null) return null;
+        var lines = new List<string>();
+        using var reader = new StringReader(text);
+        while (reader.ReadLine() is { } line) lines.Add(line);
+        return [.. lines];
+    }
+
+    /// <summary>文字として返す。読めなければ <see cref="IOException"/>（<c>File.ReadAllText</c> の置き換え用）。</summary>
+    public static string ReadText(string path, int maxBytes = DefaultMaxBytes)
+        => TryReadText(path, maxBytes) ?? throw new IOException("Cannot read the file: " + path);
+
+    /// <summary>行に分けて返す。読めなければ <see cref="IOException"/>（<c>File.ReadAllLines</c>・<c>File.ReadLines</c> の置き換え用）。</summary>
+    public static string[] ReadLines(string path, int maxBytes = DefaultMaxBytes)
+        => TryReadLines(path, maxBytes) ?? throw new IOException("Cannot read the file: " + path);
+
+    /// <summary>
+    /// 通常のファイルとして読めるか（ある・パイプやフォルダでない・上限以内）。
+    /// <c>File.Exists</c> は名前付きパイプでも true を返すので、読む前の確かめにはこちらを使う。
+    /// 読んで書き戻す所では使わない（「無い」と「あるが読めない」を分けられない）。そこは <see cref="ReadForUpdate"/>。
+    /// </summary>
+    public static bool CanRead(string? path, int maxBytes = DefaultMaxBytes) => StateOf(path, maxBytes) == SmallFileState.Readable;
+
+    /// <summary>その場所に何があるか（中身は読まない。待たない・例外にしない）。</summary>
+    public static SmallFileState StateOf(string? path, int maxBytes = DefaultMaxBytes)
+    {
+        if (string.IsNullOrEmpty(path)) return SmallFileState.Missing;
+        try
+        {
+            using var stream = OpenRegular(path, maxBytes);
+            if (stream is not null) return SmallFileState.Readable;
+        }
+        catch (Exception e) when (IsFileFailure(e)) { }
+        return EntryExists(path) ? SmallFileState.Unreadable : SmallFileState.Missing;
+    }
+
+    /// <summary>
+    /// 読んで書き戻す所の読み方。無ければ null（新しく作ってよい）。
+    /// あるが読めないなら <see cref="IOException"/>（書き戻すと、そこにある中身を失うので、呼び手は書かずに失敗にする）。
+    /// </summary>
+    public static string? ReadForUpdate(string path, int maxBytes = DefaultMaxBytes)
+    {
+        if (TryReadText(path, maxBytes) is { } text) return text;
+        if (StateOf(path, maxBytes) == SmallFileState.Missing) return null;
+        throw new IOException("The file exists but cannot be read; it was left untouched: " + path);
+    }
+
+    // ── 書く ──
+
+    /// <summary>
+    /// 書き切ってから置き換える（UTF-8・BOM なし）。途中で落ちても元の中身を壊さない。
+    /// <list type="bullet">
+    ///   <item>その場所にある物が読めない（権限・大きすぎる・パイプ・デバイス・フォルダなど）なら、書かずに <see cref="IOException"/>。</item>
+    ///   <item>リンクなら、リンクは残して、リンク先の実体を置き換える。リンクの輪は <see cref="IOException"/>。</item>
+    ///   <item>今あるファイルの権限（600 など）は、新しい中身にも引き継ぐ。新しく作るときは OS の既定（<c>File.WriteAllText</c> と同じ）。</item>
+    ///   <item>フォルダに別名のファイルを作れないとき（フォルダは書けないがファイルは書ける）は、今あるファイルに直接書く。</item>
+    /// </list>
+    /// 失敗は <c>File.WriteAllText</c> と同じ種類の例外（<see cref="IOException"/>・<see cref="UnauthorizedAccessException"/>）で知らせる。
+    /// </summary>
+    public static void WriteText(string path, string text, int maxBytes = DefaultMaxBytes)
+    {
+        string real = FinalTarget(path);
+        var state = StateOf(real, maxBytes);
+        if (state == SmallFileState.Unreadable)
+            throw new IOException("The file exists but cannot be read; it was left untouched: " + path);
+
+        UnixFileMode? keep = null;
+        if (state == SmallFileState.Readable && !OperatingSystem.IsWindows())
+        {
+            try { keep = File.GetUnixFileMode(real); }
+            catch (Exception e) when (IsFileFailure(e)) { }
+        }
+
+        var bytes = new UTF8Encoding(false).GetBytes(text);
+        string tmp = real + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
+        bool created = false;
+        try
+        {
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+            // 中身を書く前から、今ある権限より広くしない（umask でさらに狭まることはある。下で正確に合わせる）
+            if (keep is { } mode) options.UnixCreateMode = mode;
+            using var stream = new FileStream(tmp, options);
+            created = true;
+            if (keep is { } exact) File.SetUnixFileMode(stream.SafeFileHandle, exact);
+            stream.Write(bytes);
+            stream.Flush();
+        }
+        catch (Exception e) when (!created && state == SmallFileState.Readable && e is UnauthorizedAccessException or IOException)
+        {
+            // 別名のファイルを作れない（フォルダに書けない）: 今あるファイルに直接書く。
+            // 通常のファイルと分かっているので待たされない。リンク・権限はそのまま残る。
+            File.WriteAllBytes(real, bytes);
+            return;
+        }
+        catch
+        {
+            if (created) DeleteQuietly(tmp);
+            throw;
+        }
+        try { File.Move(tmp, real, overwrite: true); }
+        catch
+        {
+            DeleteQuietly(tmp);
+            throw;
+        }
+    }
+
+    private static void DeleteQuietly(string tmp)
+    {
+        try { if (File.Exists(tmp)) File.Delete(tmp); }
+        catch (Exception e) when (IsFileFailure(e)) { }
+    }
+
+    /// <summary>リンクをたどった先（リンクでなければそのまま）。先が無いリンクは、その先の場所（書けばそこに作られる）。輪は <see cref="IOException"/>。</summary>
+    private static string FinalTarget(string path)
+    {
+        var info = new FileInfo(path);
+        if (info.LinkTarget is null) return path;
+        var target = File.ResolveLinkTarget(path, returnFinalTarget: true);
+        return target is null ? path : target.FullName;
+    }
+
+    /// <summary>その場所に何かあるか（リンクは先を見る。先が無いリンクは「無い」。輪・たどれないリンクは「ある」）。</summary>
+    private static bool EntryExists(string path)
+    {
+        try
+        {
+            // リンクは先に見る（File.Exists は、先の無いリンクでも true を返す）
+            if (new FileInfo(path).LinkTarget is null) return File.Exists(path) || Directory.Exists(path);
+            var target = File.ResolveLinkTarget(path, returnFinalTarget: true);
+            return target is null || File.Exists(target.FullName) || Directory.Exists(target.FullName);
+        }
+        catch (Exception e) when (IsFileFailure(e))
+        {
+            return true;   // リンクの輪など: 何かはあるが、たどれない
+        }
+    }
+
+    private static bool IsFileFailure(Exception e)
+        => e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or System.Security.SecurityException;
+
+    // ── 開く ──
+
+    /// <summary>通常のファイルで上限以内なら、読み取りで開いた物。そうでなければ null。</summary>
+    private static FileStream? OpenRegular(string path, int maxBytes)
+    {
+        if (Directory.Exists(path)) return null;
+        var handle = OpenWithoutWaiting(path);
+        if (handle is null) return null;
+        FileStream? stream = null;
+        try
+        {
+            if (handle.IsInvalid) return null;
+            stream = new FileStream(handle, FileAccess.Read, bufferSize: 1);
+            if (!stream.CanSeek) return null;                                // パイプ・端末など
+            if (!(IsRegular(handle) ?? !LooksLikeDevice(path))) return null; // デバイス（/dev/zero など）
+            long length = stream.Length;
+            if (length < 0 || length > maxBytes) return null;
+            var result = stream;
+            stream = null;
+            handle = null;
+            return result;
+        }
+        finally
+        {
+            stream?.Dispose();
+            handle?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// 読み取りで開く。Mac・Linux では待たない指定（O_NONBLOCK）を付けるので、名前付きパイプでも書き手を待たない。
+    /// 通常のファイルには、この指定は効かない（ふつうに読める）。開けなければ null。
+    /// </summary>
+    private static SafeFileHandle? OpenWithoutWaiting(string path)
+    {
+        // O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC。値は OS で違うので、値を確かめた OS だけで使う
+        int flags = OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() ? 0x0004 | 0x20000 | 0x1000000
+                  : OperatingSystem.IsLinux() || OperatingSystem.IsAndroid() ? 0x0800 | 0x0100 | 0x80000
+                  : -1;
+        if (flags >= 0)
+        {
+            try
+            {
+                int fd = open(path, flags);
+                return fd < 0 ? null : new SafeFileHandle((IntPtr)fd, ownsHandle: true);
+            }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+            {
+                // libc が呼べない環境: 下のふつうの開き方へ（位置を動かせない物は、開いた後で読まない）
+            }
+        }
+        return File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+    }
+
+    /// <summary>開いた物が通常のファイルか。OS に聞けなければ null（呼び手は場所の名前で見分ける）。</summary>
+    private static unsafe bool? IsRegular(SafeFileHandle handle)
+    {
+        const int TypeMask = 0xF000, RegularFile = 0x8000;   // S_IFMT・S_IFREG
+        bool held = false;
+        try
+        {
+            handle.DangerousAddRef(ref held);
+            int fd = (int)handle.DangerousGetHandle();
+            byte* st = stackalloc byte[512];
+            new Span<byte>(st, 512).Clear();
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsAndroid())
+            {
+                // statx: どの CPU でも同じ並びの構造体（mode は 28 バイト目）
+                if (!NativeLibrary.TryLoad("libc.so.6", out IntPtr libc) && !NativeLibrary.TryLoad("libc", out libc)) return null;
+                if (!NativeLibrary.TryGetExport(libc, "statx", out IntPtr statx)) return null;
+                byte empty = 0;
+                const int AtEmptyPath = 0x1000;
+                const uint StatxType = 0x1;
+                var call = (delegate* unmanaged<int, byte*, int, uint, byte*, int>)statx;
+                if (call(fd, &empty, AtEmptyPath, StatxType, st) != 0) return null;
+                if ((*(uint*)st & StatxType) == 0) return null;
+                return (*(ushort*)(st + 28) & TypeMask) == RegularFile;
+            }
+            if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS())
+            {
+                // fstat（64 ビットの inode の版）: st_dev 4 バイトの次が st_mode（2 バイト）。Intel は別名の関数
+                int rc = RuntimeInformation.ProcessArchitecture == Architecture.X64 ? fstat_inode64(fd, st) : fstat(fd, st);
+                if (rc != 0) return null;
+                return (*(ushort*)(st + 4) & TypeMask) == RegularFile;
+            }
+            return null;
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or ObjectDisposedException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (held) handle.DangerousRelease();
+        }
+    }
+
+    /// <summary>OS に種類を聞けないときの見分け: デバイスの置き場所の下か。</summary>
+    private static bool LooksLikeDevice(string path)
+    {
+        if (OperatingSystem.IsWindows()) return false;
+        try
+        {
+            string full = FinalTarget(Path.GetFullPath(path));
+            return full.StartsWith("/dev/", StringComparison.Ordinal) || full.StartsWith("/proc/", StringComparison.Ordinal)
+                || full.StartsWith("/sys/", StringComparison.Ordinal);
+        }
+        catch (Exception e) when (IsFileFailure(e)) { return true; }
+    }
+
+    [DllImport("libc", EntryPoint = "open", SetLastError = true)]
+    private static extern int open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
+
+    [DllImport("libc", EntryPoint = "fstat")]
+    private static extern unsafe int fstat(int fd, byte* buf);
+
+    [DllImport("libc", EntryPoint = "fstat$INODE64")]
+    private static extern unsafe int fstat_inode64(int fd, byte* buf);
+}

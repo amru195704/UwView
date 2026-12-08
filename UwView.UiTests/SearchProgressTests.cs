@@ -59,6 +59,34 @@ public class SearchProgressTests
         finally { File.Delete(path); }
     }
 
+    /// <summary>
+    /// 検索の完了の小窓を出したままアプリを終えると、その小窓が閉じた合図で結果一覧を出そうとし、
+    /// もう閉じた本体の窓を親にして落ちていた（Mac・指示-20261208-02 の 1）。
+    /// </summary>
+    [AvaloniaFact]
+    public async Task 完了の小窓を出したまま本体を閉じても落ちない()
+    {
+        var (view, window, path) = await OpenWithFile();
+        try
+        {
+            StartSearch(view, window, "ERROR");
+            var vm = (UwView.ViewModels.MainViewModel)window.DataContext!;
+            await UiHarness.WaitSearchDone(vm.ActiveTab!.Session);
+            await UiHarness.Pump();
+            var dialog = EditProgressWindow.Current;
+            Assert.NotNull(dialog);
+
+            window.Close();                       // 終了のときと同じ順: 本体が先に閉じる
+            await UiHarness.Pump();
+            var ex = Record.Exception(() => dialog!.Close());   // 小窓が閉じる → 結果一覧を出す合図
+            await UiHarness.Pump();
+            Assert.Null(ex);
+            Assert.False(view.FilterResultsOpen, "閉じた窓の上に結果一覧を出している");
+            UiHarness.ForgetProgressWindow();
+        }
+        finally { File.Delete(path); }
+    }
+
     [AvaloniaFact]
     public async Task 検索が終わるとダイアログに件数が残り閉じるまで結果一覧は出ない()
     {

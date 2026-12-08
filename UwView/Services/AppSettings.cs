@@ -268,14 +268,14 @@ public sealed class AppSettings
             var current = FilePath;
             if (File.Exists(current)) return;
             var legacy = Path.Combine(DirFor(legacyFolder), "settings.json");
-            if (!File.Exists(legacy)) return;
+            if (!UwView.Core.SmallFile.CanRead(legacy)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(current)!);
             if (includeLicense)
             {
                 File.Copy(legacy, current);
                 return;
             }
-            var settings = JsonSerializer.Deserialize(File.ReadAllText(legacy), SettingsJsonContext.Default.AppSettings)
+            var settings = JsonSerializer.Deserialize(UwView.Core.SmallFile.ReadText(legacy), SettingsJsonContext.Default.AppSettings)
                            ?? new AppSettings();
             settings.License = new LicenseData();
             File.WriteAllText(current, JsonSerializer.Serialize(settings, SettingsJsonContext.Default.AppSettings));
@@ -287,9 +287,9 @@ public sealed class AppSettings
     {
         try
         {
-            if (File.Exists(FilePath))
+            if (UwView.Core.SmallFile.CanRead(FilePath))
             {
-                var loaded = JsonSerializer.Deserialize(File.ReadAllText(FilePath), SettingsJsonContext.Default.AppSettings)
+                var loaded = JsonSerializer.Deserialize(UwView.Core.SmallFile.ReadText(FilePath), SettingsJsonContext.Default.AppSettings)
                              ?? new AppSettings();
                 // v1.6.0 の既定（100万件）が保存されているだけなら、新しい既定＝無制限に読み替える
                 // （2026-09-16 裁定。自分で 100万件と決めた人は、設定画面で入れ直せば同じ値を保てる）
@@ -309,9 +309,9 @@ public sealed class AppSettings
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             // 破損に備え原子的書き込み（temp→rename・V1.1.1 §2-2）
             var json = JsonSerializer.Serialize(this, SettingsJsonContext.Default.AppSettings);
-            var tmp = path + ".tmp";
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, path, overwrite: true);
+            // あるが読めない設定には書かない（読めずに既定で動いているときに、元の設定を既定で上書きしない）。
+            // リンクは切らず、権限は保つ（2026-12-09 検査 -02 の A-1・A-2）
+            UwView.Core.SmallFile.WriteText(path, json);
         }
         catch { /* 保存不可（WASM 等）は無視 */ }
     }

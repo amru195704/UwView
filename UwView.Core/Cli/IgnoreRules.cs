@@ -104,7 +104,7 @@ public sealed class IgnoreFile
     public static IgnoreFile? Load(string path, string? root = null)
     {
         string text;
-        try { text = File.ReadAllText(path); }
+        try { text = SmallFile.ReadText(path); }   // 名前付きパイプなどでも待たない
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         var file = Parse(text, root ?? Path.GetDirectoryName(Path.GetFullPath(path))!);
         return file.IsEmpty ? null : file;
@@ -388,10 +388,10 @@ public sealed class IgnoreTree
         try
         {
             string config = Path.Combine(home, ".gitconfig");
-            if (File.Exists(config))
+            if (SmallFile.TryReadLines(config) is { } configLines)
             {
                 bool core = false;
-                foreach (string raw in File.ReadLines(config))
+                foreach (string raw in configLines)
                 {
                     string line = raw.Trim();
                     if (line.StartsWith('[')) { core = line.StartsWith("[core", StringComparison.OrdinalIgnoreCase); continue; }

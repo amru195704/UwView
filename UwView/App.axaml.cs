@@ -116,7 +116,7 @@ public partial class App : Application
     {
         if (!string.IsNullOrWhiteSpace(settings.Language))
             return settings.Language!;
-        return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja" ? "ja" : "en";
+        return UwView.Core.Cli.OsLanguage.IsJapanese() ? "ja" : "en";   // CLI（uvf・uvg）と同じ決め方
     }
 
     /// <summary>
