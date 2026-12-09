@@ -94,6 +94,30 @@ public static class SmallFile
     /// </summary>
     public static bool CanRead(string? path, int maxBytes = DefaultMaxBytes) => StateOf(path, maxBytes) == SmallFileState.Readable;
 
+    /// <summary>
+    /// 通常のファイルでない物（名前付きパイプ・デバイス・フォルダ。リンクは先を見る）か。中身を読む前の見分け（待たない・例外にしない・大きさは問わない）。
+    /// そういう物をふつうに開くと、名前付きパイプは書き手が現れるまで返らず、<c>/dev/zero</c> は終わりが無い。
+    /// 開けない物（無い・権限が無い）は、通常でないとは言わない（false。呼び手のふつうの読みが理由を返す）。
+    /// </summary>
+    public static bool IsSpecialFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        try
+        {
+            if (Directory.Exists(path)) return true;
+            using var handle = OpenWithoutWaiting(path);
+            if (handle is null || handle.IsInvalid) return false;
+            if (IsRegular(handle) is { } regular) return !regular;
+            // OS に種類を聞けない: 位置を動かせない物（パイプ・端末）か、デバイスの置き場所の下
+            using var stream = new FileStream(handle, FileAccess.Read, bufferSize: 1);
+            return !stream.CanSeek || LooksLikeDevice(path);
+        }
+        catch (Exception e) when (IsFileFailure(e))
+        {
+            return false;
+        }
+    }
+
     /// <summary>その場所に何があるか（中身は読まない。待たない・例外にしない）。</summary>
     public static SmallFileState StateOf(string? path, int maxBytes = DefaultMaxBytes)
     {

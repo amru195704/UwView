@@ -84,6 +84,35 @@ public class SmallFileTests
         InTime(() => CliLanguage.IsJapaneseFromSettings(p));   // 値は OS の言語で決まる。返ることだけ見る
     }
 
+    /// <summary>中身を読む前の見分け（フォルダの比較が使う。2026-12-09 検査 -04 の 8-2）。大きさは問わない・待たない。</summary>
+    [Fact]
+    public void 通常のファイルでない物を待たずに見分ける()
+    {
+        string d = NewDir();
+        string file = Path.Combine(d, "a.txt");
+        File.WriteAllText(file, "x");
+        Assert.False(SmallFile.IsSpecialFile(file));
+        Assert.False(SmallFile.IsSpecialFile(Path.Combine(d, "none")));      // 無い物は「通常でない」とは言わない
+        Assert.False(SmallFile.IsSpecialFile(null));
+        Assert.True(SmallFile.IsSpecialFile(d));                            // フォルダ
+        if (OperatingSystem.IsWindows()) return;
+        string fifo = Path.Combine(d, "data.pipe");
+        Assert.Equal(0, mkfifo(fifo, 0x1A4));
+        Assert.True(InTime(() => SmallFile.IsSpecialFile(fifo)));
+        string zero = Path.Combine(d, "zero");
+        File.CreateSymbolicLink(zero, "/dev/zero");
+        Assert.True(InTime(() => SmallFile.IsSpecialFile(zero)));
+        string link = Path.Combine(d, "link.txt");
+        File.CreateSymbolicLink(link, file);
+        Assert.False(SmallFile.IsSpecialFile(link));                         // 通常のファイルへのリンクは先を見る
+        if (!Environment.IsPrivilegedProcess)
+        {
+            File.SetUnixFileMode(file, UnixFileMode.None);
+            try { Assert.False(SmallFile.IsSpecialFile(file)); }             // 権限で開けない物も「通常でない」とは言わない
+            finally { File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+        }
+    }
+
     [Fact]
     public void 終わりの無いデバイスへのリンクでもメモリを使い果たさない()
     {
