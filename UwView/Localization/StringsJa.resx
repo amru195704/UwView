@@ -351,6 +351,7 @@
   <data name="SearchAgainAfterReload" xml:space="preserve"><value>ファイルが読み直されたので、検索し直してください</value></data>
   <data name="BannerReload" xml:space="preserve"><value>読み直す</value></data>
   <data name="BannerReloadTip" xml:space="preserve"><value>ファイルを開き直して、今の中身を見る（F5 と同じ）</value></data>
+  <data name="SettingsSaveFailed" xml:space="preserve"><value>設定を保存できませんでした（{0}：{1}）。変えた設定はこの起動の間だけ効きます。設定ファイルとフォルダを読み書きできるかを確かめてください。</value></data>
   <data name="BannerCloseTip" xml:space="preserve"><value>この知らせを閉じる</value></data>
   <data name="CmdTitle" xml:space="preserve"><value>コマンドライン</value></data>
   <data name="CmdMenu" xml:space="preserve"><value>コマンドライン…</value></data>

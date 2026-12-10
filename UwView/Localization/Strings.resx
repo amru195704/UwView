@@ -351,6 +351,7 @@
   <data name="SearchAgainAfterReload" xml:space="preserve"><value>The file was reloaded. Please search again</value></data>
   <data name="BannerReload" xml:space="preserve"><value>Reload</value></data>
   <data name="BannerReloadTip" xml:space="preserve"><value>Reopen the file to see its current content (same as F5)</value></data>
+  <data name="SettingsSaveFailed" xml:space="preserve"><value>Could not save the settings ({0}): {1}. Your changes apply only until you quit. Check that the settings file and its folder can be read and written.</value></data>
   <data name="BannerCloseTip" xml:space="preserve"><value>Close this notice</value></data>
   <data name="CmdTitle" xml:space="preserve"><value>Command Line</value></data>
   <data name="CmdMenu" xml:space="preserve"><value>Command Line…</value></data>

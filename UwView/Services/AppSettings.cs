@@ -301,6 +301,18 @@ public sealed class AppSettings
         return new AppSettings();
     }
 
+    /// <summary>
+    /// 最後の保存で書けなかった理由（書けたら null）。設定が読めない間・フォルダやファイルに書けないときに入る。
+    /// 前は黙って失敗し、変えた設定が次の起動で元に戻っていた（検査 -04 §10-1・指示-20261209-19）。変えた値はこの起動の間は残る。
+    /// </summary>
+    public static string? LastSaveError { get; private set; }
+
+    /// <summary>
+    /// 保存に失敗するたびと、失敗の後で保存できたときに呼ぶ（<see cref="LastSaveError"/> を見て、知らせを出すか消す。
+    /// 検査 -20 B-2: 前は保存し直しても知らせが残った）。呼ぶスレッドは決まらない。画面は UI スレッドへ回して知らせる。
+    /// </summary>
+    public static event Action? SaveStateChanged;
+
     public void Save()
     {
         try
@@ -312,8 +324,16 @@ public sealed class AppSettings
             // あるが読めない設定には書かない（読めずに既定で動いているときに、元の設定を既定で上書きしない）。
             // リンクは切らず、権限は保つ（2026-12-09 検査 -02 の A-1・A-2）
             UwView.Core.SmallFile.WriteText(path, json);
+            if (LastSaveError is null) return;
+            LastSaveError = null;
+            SaveStateChanged?.Invoke();
         }
-        catch { /* 保存不可（WASM 等）は無視 */ }
+        catch (Exception e)
+        {
+            if (OperatingSystem.IsBrowser()) return;   // 保存できない所（WASM 等）は前どおり黙る
+            LastSaveError = UwView.Core.SmallFile.Reason(e);
+            SaveStateChanged?.Invoke();
+        }
     }
 
     // ── 検索履歴・最近ファイルの MRU 更新ヘルパ ──

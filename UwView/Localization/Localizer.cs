@@ -18,7 +18,15 @@ namespace UwView.Localization;
 /// </summary>
 public sealed class Localizer : INotifyPropertyChanged
 {
-    public static Localizer Instance { get; } = new();
+    public static Localizer Instance { get; } = Create();
+
+    private static Localizer Create()
+    {
+        var l = new Localizer();
+        // 部品（SmallFile）の誤りの文も、画面の言語に合わせる（日本語の画面では日本語。検査 -04 §10-6）
+        UwView.Core.SmallFile.Japanese = () => l._isJa;
+        return l;
+    }
 
     static Localizer()
     {

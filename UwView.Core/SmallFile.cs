@@ -79,13 +79,41 @@ public static class SmallFile
         return [.. lines];
     }
 
+    /// <summary>
+    /// 誤りの文を日本語にするか（画面が今の言語を返す口を入れる。null か偽なら英語＝CLI など今までどおり）。
+    /// この部品は言語の仕組みを持たないので、画面（Localizer・Loc）が起動のときに入れる
+    /// （前は英語だけで、日本語の画面にも英語の文が出ていた。検査 -04 §10-6・指示-20261209-19）。
+    /// </summary>
+    public static Func<bool>? Japanese { get; set; }
+
+    private static bool Ja
+    {
+        get
+        {
+            try { return Japanese?.Invoke() == true; }
+            catch (Exception) { return false; }   // 言語を聞けない: 英語のまま
+        }
+    }
+
+    /// <summary>
+    /// 知らせの文に埋める理由（例外の文の終わりの「.」「。」と空白を落とす）。知らせの文は理由の後に自分で句点を置くので、
+    /// そのままだと "…is denied.. Your changes…" のように重なる（検査 -20 の気づき 1）。
+    /// </summary>
+    public static string Reason(Exception e) => e.Message.TrimEnd().TrimEnd('.', '。').TrimEnd();
+
+    private static string CannotReadMessage(string path)
+        => (Ja ? "ファイルを読めません: " : "Cannot read the file: ") + path;
+
+    private static string LeftUntouchedMessage(string path)
+        => (Ja ? "ファイルはありますが読めないので、書き換えずにそのままにしました: " : "The file exists but cannot be read; it was left untouched: ") + path;
+
     /// <summary>文字として返す。読めなければ <see cref="IOException"/>（<c>File.ReadAllText</c> の置き換え用）。</summary>
     public static string ReadText(string path, int maxBytes = DefaultMaxBytes)
-        => TryReadText(path, maxBytes) ?? throw new IOException("Cannot read the file: " + path);
+        => TryReadText(path, maxBytes) ?? throw new IOException(CannotReadMessage(path));
 
     /// <summary>行に分けて返す。読めなければ <see cref="IOException"/>（<c>File.ReadAllLines</c>・<c>File.ReadLines</c> の置き換え用）。</summary>
     public static string[] ReadLines(string path, int maxBytes = DefaultMaxBytes)
-        => TryReadLines(path, maxBytes) ?? throw new IOException("Cannot read the file: " + path);
+        => TryReadLines(path, maxBytes) ?? throw new IOException(CannotReadMessage(path));
 
     /// <summary>
     /// 通常のファイルとして読めるか（ある・パイプやフォルダでない・上限以内）。
@@ -139,7 +167,7 @@ public static class SmallFile
     {
         if (TryReadText(path, maxBytes) is { } text) return text;
         if (StateOf(path, maxBytes) == SmallFileState.Missing) return null;
-        throw new IOException("The file exists but cannot be read; it was left untouched: " + path);
+        throw new IOException(LeftUntouchedMessage(path));
     }
 
     // ── 書く ──
@@ -159,7 +187,7 @@ public static class SmallFile
         string real = FinalTarget(path);
         var state = StateOf(real, maxBytes);
         if (state == SmallFileState.Unreadable)
-            throw new IOException("The file exists but cannot be read; it was left untouched: " + path);
+            throw new IOException(LeftUntouchedMessage(path));
 
         UnixFileMode? keep = null;
         if (state == SmallFileState.Readable && !OperatingSystem.IsWindows())

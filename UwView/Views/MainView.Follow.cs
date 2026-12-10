@@ -19,6 +19,28 @@ public partial class MainView
     {
         ChangeBannerReload.Click += (_, _) => ReloadActiveTab();
         ChangeBannerClose.Click += (_, _) => HideChangeBanner();
+        // 設定を保存できなかったら帯で知らせる（前は黙っていた。検査 -04 §10-1）。画面が出ている間だけ受け取る
+        //（静的なイベントなので、閉じた画面に届いて別のスレッドから触らないよう、外れたら外す）
+        // 保存し直して書けたら、その帯を閉じる（検査 -20 B-2）
+        AttachedToVisualTree += (_, _) => { AppSettings.SaveStateChanged -= OnSettingsSaveStateChanged; AppSettings.SaveStateChanged += OnSettingsSaveStateChanged; };
+        DetachedFromVisualTree += (_, _) => AppSettings.SaveStateChanged -= OnSettingsSaveStateChanged;
+    }
+
+    /// <summary>今の帯が設定の保存の失敗の知らせか（保存できたときに、ほかの知らせ〔ファイルの変化〕の帯まで閉じないため）。</summary>
+    private bool _bannerIsSaveFailure;
+
+    private void OnSettingsSaveStateChanged() => Dispatcher.UIThread.Post(ShowSettingsSaveState);
+
+    /// <summary>設定の保存の状態に合わせて、失敗の帯を出すか閉じる（UI スレッドで呼ぶ。試験からも呼ぶ）。</summary>
+    internal void ShowSettingsSaveState()
+    {
+        if (AppSettings.LastSaveError is { } why)
+        {
+            ShowChangeBanner(L.Format("SettingsSaveFailed", AppSettings.FilePath, why), canReload: false, null);
+            _bannerIsSaveFailure = true;
+        }
+        else if (_bannerIsSaveFailure && ChangeBanner.IsVisible)
+            HideChangeBanner();
     }
 
     /// <summary>開いたタブのセッションで、1 秒ごとの見張りを始める（追従していなくても変化は見る）。</summary>
@@ -70,6 +92,7 @@ public partial class MainView
     private void ShowChangeBanner(string text, bool canReload, TimeSpan? hideAfter)
     {
         _bannerTimer?.Stop();
+        _bannerIsSaveFailure = false;
         ChangeBannerText.Text = text;
         ChangeBannerReload.IsVisible = canReload;
         ChangeBanner.IsVisible = true;
@@ -83,6 +106,7 @@ public partial class MainView
     {
         _bannerTimer?.Stop();
         _bannerTimer = null;
+        _bannerIsSaveFailure = false;
         ChangeBanner.IsVisible = false;
     }
 

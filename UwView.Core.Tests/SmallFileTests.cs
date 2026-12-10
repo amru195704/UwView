@@ -84,6 +84,46 @@ public class SmallFileTests
         InTime(() => CliLanguage.IsJapaneseFromSettings(p));   // 値は OS の言語で決まる。返ることだけ見る
     }
 
+    /// <summary>誤りの文は、画面が日本語なら日本語（口を入れないときは英語のまま。検査 -04 §10-6・指示-20261209-19）。</summary>
+    [Fact]
+    public void 誤りの文は画面の言語に合わせる()
+    {
+        string missing = Path.Combine(Path.GetTempPath(), "uv-smallfile-" + Guid.NewGuid().ToString("N"), "none.json");
+        var before = SmallFile.Japanese;
+        try
+        {
+            SmallFile.Japanese = null;
+            Assert.Equal("Cannot read the file: " + missing, Assert.Throws<IOException>(() => SmallFile.ReadText(missing)).Message);
+            SmallFile.Japanese = () => true;
+            Assert.Equal("ファイルを読めません: " + missing, Assert.Throws<IOException>(() => SmallFile.ReadText(missing)).Message);
+            Assert.Equal("ファイルを読めません: " + missing, Assert.Throws<IOException>(() => SmallFile.ReadLines(missing)).Message);
+            SmallFile.Japanese = () => false;
+            Assert.StartsWith("Cannot read the file: ", Assert.Throws<IOException>(() => SmallFile.ReadText(missing)).Message);
+            SmallFile.Japanese = () => throw new InvalidOperationException();   // 言語を聞けない: 英語
+            Assert.StartsWith("Cannot read the file: ", Assert.Throws<IOException>(() => SmallFile.ReadText(missing)).Message);
+
+            if (!OperatingSystem.IsWindows() && !Environment.IsPrivilegedProcess)
+            {
+                string dir = Path.GetDirectoryName(missing)!;
+                Directory.CreateDirectory(dir);
+                string locked = Path.Combine(dir, "locked.json");
+                File.WriteAllText(locked, "{}");
+                File.SetUnixFileMode(locked, UnixFileMode.None);
+                try
+                {
+                    SmallFile.Japanese = () => true;
+                    Assert.Equal("ファイルはありますが読めないので、書き換えずにそのままにしました: " + locked,
+                                 Assert.Throws<IOException>(() => SmallFile.ReadForUpdate(locked)).Message);
+                    SmallFile.Japanese = null;
+                    Assert.Equal("The file exists but cannot be read; it was left untouched: " + locked,
+                                 Assert.Throws<IOException>(() => SmallFile.ReadForUpdate(locked)).Message);
+                }
+                finally { File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite); Directory.Delete(dir, true); }
+            }
+        }
+        finally { SmallFile.Japanese = before; }
+    }
+
     /// <summary>中身を読む前の見分け（フォルダの比較が使う。2026-12-09 検査 -04 の 8-2）。大きさは問わない・待たない。</summary>
     [Fact]
     public void 通常のファイルでない物を待たずに見分ける()
