@@ -22,7 +22,7 @@ public partial class MainView
         // 設定を保存できなかったら帯で知らせる（前は黙っていた。検査 -04 §10-1）。画面が出ている間だけ受け取る
         //（静的なイベントなので、閉じた画面に届いて別のスレッドから触らないよう、外れたら外す）
         // 保存し直して書けたら、その帯を閉じる（検査 -20 B-2）
-        AttachedToVisualTree += (_, _) => { AppSettings.SaveStateChanged -= OnSettingsSaveStateChanged; AppSettings.SaveStateChanged += OnSettingsSaveStateChanged; };
+        AttachedToVisualTree += (_, _) => { AppSettings.SaveStateChanged -= OnSettingsSaveStateChanged; AppSettings.SaveStateChanged += OnSettingsSaveStateChanged; OnSettingsSaveStateChanged(); };
         DetachedFromVisualTree += (_, _) => AppSettings.SaveStateChanged -= OnSettingsSaveStateChanged;
     }
 
@@ -38,6 +38,12 @@ public partial class MainView
         {
             ShowChangeBanner(L.Format("SettingsSaveFailed", AppSettings.FilePath, why), canReload: false, null);
             _bannerIsSaveFailure = true;
+        }
+        else if (AppSettings.TakeCorruptKept() is { } kept)
+        {
+            // 壊れていた設定は写して残した（指示-20261210-32）。どこに残したかを知らせる
+            ShowChangeBanner(L.Format("SettingsCorruptKept", AppSettings.FilePath, kept), canReload: false, null);
+            _bannerIsSaveFailure = false;
         }
         else if (_bannerIsSaveFailure && ChangeBanner.IsVisible)
             HideChangeBanner();

@@ -173,6 +173,86 @@ public static class SmallFile
     // ── 書く ──
 
     /// <summary>
+    /// JSON の設定・記録を書く（<see cref="WriteText"/> と同じ書き方）。今あるファイルが読めるが JSON として壊れているときは、
+    /// 書く前に同じフォルダの <c>&lt;名前&gt;.corrupt-&lt;日時&gt;</c> へ写して残す（元のバイトのまま）。写した道を返す（写さなければ null）。
+    /// <para>
+    /// 前は、壊れた設定を読めずに既定で動き、次の保存で既定が元のファイルを上書きして、履歴・お気に入り・キー割り当てなどが黙って消えた
+    /// （外部からの指摘・指示-20261210-32）。読めない物（権限など）は今までどおり書かない。全部の Uw の製品がこの書き方にそろえる。
+    /// </para>
+    /// </summary>
+    /// <para>
+    /// JSON としては読めるが中身が読めなかった物（型が違う・<c>null</c>・形が違う）も残すように、読み込みに失敗したら
+    /// <see cref="MarkUnloadable"/> を呼んでおく（または <paramref name="keepAnyway"/> を true に）。印のあるファイルは、JSON として読めても写して残す
+    /// （GeoApl開発課の UwGCnv -33 の気づき・指示-20261211-10）。印は書けたら消える。
+    /// </para>
+    public static string? WriteJson(string path, string json, int maxBytes = DefaultMaxBytes, bool keepAnyway = false)
+    {
+        string key = UnloadableKey(path);
+        bool marked = s_unloadable.ContainsKey(key);
+        string? kept = KeepIfNotJson(path, maxBytes, keepAnyway || marked);
+        WriteText(path, json, maxBytes);
+        if (marked) s_unloadable.TryRemove(key, out _);
+        if (kept is not null) CorruptKept?.Invoke(path, kept);
+        return kept;
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> s_unloadable = new(
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private static string UnloadableKey(string path)
+    {
+        try { return FinalTarget(Path.GetFullPath(path)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return Path.GetFullPath(path); }
+    }
+
+    /// <summary>
+    /// このファイルは読み込みに失敗した（JSON として読めるが型が違う・null・形が違うなど）と覚える。次の <see cref="WriteJson"/> は、
+    /// JSON として読めても元のバイトを <c>.corrupt-&lt;日時&gt;</c> に写してから書く。読み込みに成功したら <see cref="ClearUnloadable"/>。
+    /// </summary>
+    public static void MarkUnloadable(string path) => s_unloadable[UnloadableKey(path)] = 0;
+
+    /// <summary><see cref="MarkUnloadable"/> の印を消す（読み直して読めたとき）。</summary>
+    public static void ClearUnloadable(string path) => s_unloadable.TryRemove(UnloadableKey(path), out _);
+
+    /// <summary><see cref="MarkUnloadable"/> の印があるか（試験用）。</summary>
+    public static bool IsMarkedUnloadable(string path) => s_unloadable.ContainsKey(UnloadableKey(path));
+
+    /// <summary>壊れた JSON を写して残したときに呼ぶ（元の道・写した道）。画面が知らせを出す。呼ぶスレッドは決まらない。</summary>
+    public static event Action<string, string>? CorruptKept;
+
+    /// <summary>今あるファイルが読めるが JSON として壊れていれば、<c>.corrupt-&lt;日時&gt;</c> へ写して、その道を返す。</summary>
+    /// <remarks><paramref name="evenIfJson"/> が true なら、JSON として読めても写す（読み込みに失敗した物）。</remarks>
+    public static string? KeepIfNotJson(string path, int maxBytes = DefaultMaxBytes, bool evenIfJson = false)
+    {
+        string real = FinalTarget(path);
+        if (StateOf(real, maxBytes) != SmallFileState.Readable) return null;
+        var bytes = TryReadBytes(real, maxBytes);
+        if (bytes is null || (!evenIfJson && IsJson(bytes))) return null;
+        string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        string dest = real + ".corrupt-" + stamp;
+        for (int n = 2; File.Exists(dest) || Directory.Exists(dest); n++) dest = real + ".corrupt-" + stamp + "-" + n;
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;   // 中身は設定・記録なので本人だけ
+        using (var stream = new FileStream(dest, options)) { stream.Write(bytes); stream.Flush(true); }
+        return dest;
+    }
+
+    /// <summary>JSON として読めるか（空・空白だけは読めない物とする。BOM は許す）。</summary>
+    public static bool IsJson(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) bytes = bytes[3..];
+        try
+        {
+            var reader = new System.Text.Json.Utf8JsonReader(bytes, new System.Text.Json.JsonReaderOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            if (!reader.Read()) return false;
+            reader.Skip();
+            while (reader.Read()) { }
+            return reader.BytesConsumed == bytes.Length || bytes[(int)reader.BytesConsumed..].Trim(" \t\r\n"u8).IsEmpty;
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
+    /// <summary>
     /// 書き切ってから置き換える（UTF-8・BOM なし）。途中で落ちても元の中身を壊さない。
     /// <list type="bullet">
     ///   <item>その場所にある物が読めない（権限・大きすぎる・パイプ・デバイス・フォルダなど）なら、書かずに <see cref="IOException"/>。</item>

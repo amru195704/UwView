@@ -289,15 +289,22 @@ public sealed class AppSettings
         {
             if (UwView.Core.SmallFile.CanRead(FilePath))
             {
-                var loaded = JsonSerializer.Deserialize(UwView.Core.SmallFile.ReadText(FilePath), SettingsJsonContext.Default.AppSettings)
-                             ?? new AppSettings();
+                var loaded = JsonSerializer.Deserialize(UwView.Core.SmallFile.ReadText(FilePath), SettingsJsonContext.Default.AppSettings);
+                if (loaded is null) { UwView.Core.SmallFile.MarkUnloadable(FilePath); return new AppSettings(); }   // null も読めなかった物（次の保存で写して残す）
+                UwView.Core.SmallFile.ClearUnloadable(FilePath);
                 // v1.6.0 の既定（100万件）が保存されているだけなら、新しい既定＝無制限に読み替える
                 // （2026-09-16 裁定。自分で 100万件と決めた人は、設定画面で入れ直せば同じ値を保てる）
                 if (loaded.SearchMaxHits == UwView.Core.SearchService.LegacyDefaultMaxHits) loaded.SearchMaxHits = 0;
                 return loaded;
             }
         }
-        catch { /* 破損・アクセス不可時は既定へフォールバック */ }
+        catch (Exception e)
+        {
+            // 破損・アクセス不可時は既定へフォールバック。JSON としては読めるが型が違う物も、次の保存の前に .corrupt-<日時> へ写して残す
+            // （WriteJson は JSON として壊れた物しか見分けない。GeoApl開発課の気づき・指示-20261211-10）。読めない物には今までどおり書かない
+            if (e is JsonException or NotSupportedException or InvalidOperationException or FormatException or OverflowException or ArgumentException)
+                try { UwView.Core.SmallFile.MarkUnloadable(FilePath); } catch { }
+        }
         return new AppSettings();
     }
 
@@ -313,6 +320,15 @@ public sealed class AppSettings
     /// </summary>
     public static event Action? SaveStateChanged;
 
+    /// <summary>
+    /// 保存のときに、読めるが JSON として壊れていた設定ファイルを写して残した先（まだ知らせていなければ）。画面は帯で知らせて <see cref="TakeCorruptKept"/> で消す。
+    /// 前は壊れた設定を既定で上書きし、履歴・お気に入り・キー割り当てなどが黙って消えた（外部からの指摘・指示-20261210-32）。
+    /// </summary>
+    public static string? LastCorruptKept { get; private set; }
+
+    /// <summary>写して残した先を返して消す（知らせは 1 回だけ）。</summary>
+    public static string? TakeCorruptKept() { var k = LastCorruptKept; LastCorruptKept = null; return k; }
+
     public void Save()
     {
         try
@@ -322,11 +338,13 @@ public sealed class AppSettings
             // 破損に備え原子的書き込み（temp→rename・V1.1.1 §2-2）
             var json = JsonSerializer.Serialize(this, SettingsJsonContext.Default.AppSettings);
             // あるが読めない設定には書かない（読めずに既定で動いているときに、元の設定を既定で上書きしない）。
+            // 読めるが JSON として壊れている設定は、書く前に settings.json.corrupt-<日時> へ写して残す（指示-20261210-32）。
             // リンクは切らず、権限は保つ（2026-12-09 検査 -02 の A-1・A-2）
-            UwView.Core.SmallFile.WriteText(path, json);
-            if (LastSaveError is null) return;
+            var kept = UwView.Core.SmallFile.WriteJson(path, json);
+            bool changed = LastSaveError is not null || kept is not null;
             LastSaveError = null;
-            SaveStateChanged?.Invoke();
+            if (kept is not null) LastCorruptKept = kept;
+            if (changed) SaveStateChanged?.Invoke();
         }
         catch (Exception e)
         {

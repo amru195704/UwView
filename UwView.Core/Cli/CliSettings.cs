@@ -53,8 +53,14 @@ public static class CliSettings
         {
             // 無ければ新しく作る。あるが読めない（権限・大きすぎる・通常のファイルでない）なら、ここで例外になり、書かない
             // （読めないまま書き戻すと、ほかのキーを失う。2026-12-09 検査 -02 の A-1）
-            var root = SmallFile.ReadForUpdate(settingsPath) is { } text && JsonNode.Parse(text) is JsonObject existing
-                ? existing : new JsonObject();
+            // JSON として読めるが設定の形（object）でない物（[]・null など）も、書かない（指示-20261211-10。前は空から書き直して中身を失った）
+            JsonObject root;
+            if (SmallFile.ReadForUpdate(settingsPath) is { } text)
+            {
+                if (JsonNode.Parse(text) is JsonObject existing) root = existing;
+                else return false;
+            }
+            else root = new JsonObject();
             root[key] = value;
             Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
             // 書き切ってから置き換える（途中で落ちても設定を壊さない。リンクは切らず、権限は保つ）

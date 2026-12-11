@@ -379,4 +379,114 @@ public class SmallFileTests
             if (File.Exists(inRo)) File.SetUnixFileMode(inRo, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
     }
+
+    // ── 壊れた JSON は写して残してから書く（指示-20261210-32・外部からの指摘）──
+
+    [Fact]
+    public void 読めるが壊れたJSONは書く前にcorruptへ写して残す_元のバイトのまま()
+    {
+        string d = NewDir();
+        string p = Path.Combine(d, "settings.json");
+        byte[] bad = "{\"Language\":"u8.ToArray();
+        File.WriteAllBytes(p, bad);
+        string? got = null;
+        void On(string a, string b) { if (a == p) got = b; }
+        SmallFile.CorruptKept += On;
+        try
+        {
+            string? kept = SmallFile.WriteJson(p, "{\"Language\":\"en\"}");
+            Assert.NotNull(kept);
+            Assert.Equal(kept, got);
+            Assert.StartsWith(p + ".corrupt-", kept);
+            Assert.Equal(bad, File.ReadAllBytes(kept!));                      // 元のバイトのまま
+            Assert.Equal("{\"Language\":\"en\"}", File.ReadAllText(p));
+            if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(kept!));
+            // 次の保存（もう読める）では写さない
+            Assert.Null(SmallFile.WriteJson(p, "{\"Language\":\"ja\"}"));
+            Assert.Single(Directory.GetFiles(d, "settings.json.corrupt-*"));
+            // 同じ秒にもう一度壊れても、前の写しを上書きしない
+            File.WriteAllBytes(p, "x"u8.ToArray());
+            string? k2 = SmallFile.WriteJson(p, "{}");
+            File.WriteAllBytes(p, "y"u8.ToArray());
+            string? k3 = SmallFile.WriteJson(p, "{}");
+            Assert.Equal(3, new[] { kept, k2, k3 }.Distinct().Count());
+            Assert.Equal("y", File.ReadAllText(k3!));
+        }
+        finally { SmallFile.CorruptKept -= On; }
+    }
+
+    [Fact]
+    public void 正しいJSON_無いファイルでは写さない_読めないファイルには書かない()
+    {
+        string d = NewDir();
+        string p = Path.Combine(d, "a.json");
+        Assert.Null(SmallFile.WriteJson(p, "{\"a\":1}"));                     // 無い → 作る
+        Assert.Null(SmallFile.WriteJson(p, "{\"a\":2}"));                     // 正しい → 写さない
+        File.WriteAllText(p, "﻿// c\n{\"a\":3,}\n");
+        Assert.Null(SmallFile.WriteJson(p, "{\"a\":4}"));                     // BOM・コメント・末尾のカンマは読める物とする
+        Assert.Empty(Directory.GetFiles(d, "*.corrupt-*"));
+        Assert.True(SmallFile.IsJson("[1,2]"u8));
+        Assert.True(SmallFile.IsJson(" \"s\" \n"u8));
+        Assert.False(SmallFile.IsJson(""u8));
+        Assert.False(SmallFile.IsJson("   "u8));
+        Assert.False(SmallFile.IsJson("{\"a\":"u8));
+        Assert.False(SmallFile.IsJson("{} {}"u8));
+        Assert.False(SmallFile.IsJson("{\"a\":1} x"u8));
+        if (!OperatingSystem.IsWindows() && !Environment.IsPrivilegedProcess)
+        {
+            File.WriteAllText(p, "{\"a\":");
+            File.SetUnixFileMode(p, UnixFileMode.None);
+            try
+            {
+                Assert.Throws<IOException>(() => SmallFile.WriteJson(p, "{}"));   // 読めない物は今までどおり書かない
+                Assert.Empty(Directory.GetFiles(d, "*.corrupt-*"));
+            }
+            finally { File.SetUnixFileMode(p, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+            Assert.Equal("{\"a\":", File.ReadAllText(p));
+        }
+    }
+
+    [Fact]
+    public void 読み込みに失敗した印のあるファイルは_JSONとして読めても写して残す_印は書けたら消える()
+    {
+        // 指示-20261211-10: 型の違う JSON（{"Language":1} など）は JSON としては読めるので、印が無いと写されなかった
+        string d = NewDir();
+        string p = Path.Combine(d, "settings.json");
+        byte[] typed = "{\"Language\":1}"u8.ToArray();
+        File.WriteAllBytes(p, typed);
+        Assert.Null(SmallFile.WriteJson(p, "{}"));                                // 印なし → 写さない（今までどおり）
+        File.WriteAllBytes(p, typed);
+        SmallFile.MarkUnloadable(Path.Combine(d, ".", "settings.json"));          // 道の書き方が違っても同じ物
+        Assert.True(SmallFile.IsMarkedUnloadable(p));
+        string? kept = SmallFile.WriteJson(p, "{\"Language\":\"en\"}");
+        Assert.NotNull(kept);
+        Assert.Equal(typed, File.ReadAllBytes(kept!));
+        Assert.False(SmallFile.IsMarkedUnloadable(p));
+        Assert.Null(SmallFile.WriteJson(p, "{}"));                                // 印は消えた
+        Assert.Single(Directory.GetFiles(d, "*.corrupt-*"));
+        // keepAnyway でも同じ
+        File.WriteAllBytes(p, "null"u8.ToArray());
+        Assert.Equal("null", File.ReadAllText(SmallFile.WriteJson(p, "{}", keepAnyway: true)!));
+        // 印があっても、無いファイルなら写す物は無い
+        string q = Path.Combine(d, "none.json");
+        SmallFile.MarkUnloadable(q);
+        Assert.Null(SmallFile.WriteJson(q, "{}"));
+        Assert.False(SmallFile.IsMarkedUnloadable(q));
+    }
+
+    [Fact]
+    public void CLIの設定は形の違うJSONに書かない()
+    {
+        string d = NewDir();
+        string p = Path.Combine(d, "settings.json");
+        foreach (var s in new[] { "[1]", "null", "\"x\"" })
+        {
+            File.WriteAllText(p, s);
+            Assert.False(UwView.Core.Cli.CliSettings.WriteIntTo(p, "A", 1));
+            Assert.Equal(s, File.ReadAllText(p));
+        }
+        File.WriteAllText(p, "{\"Language\":1,\"B\":[2]}");
+        Assert.True(UwView.Core.Cli.CliSettings.WriteIntTo(p, "A", 1));           // 型の違う値があっても、ほかのキーは残る
+        Assert.Contains("\"B\"", File.ReadAllText(p));
+    }
 }

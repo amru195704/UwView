@@ -83,4 +83,83 @@ public class SettingsSaveFailureTests
             w.Close();
         }
     }
+
+    [AvaloniaFact]
+    public void 壊れた設定は既定で上書きせず_写して残し_帯で知らせる()
+    {
+        // 外部からの指摘・指示-20261210-32: settings.json が JSON として壊れていると既定で動き、次の保存で既定が元を上書きして履歴などが消えた
+        var (w, view, _) = UiHarness.OpenMainWindow();
+        string path = AppSettings.FilePath;
+        string dir = Path.GetDirectoryName(path)!;
+        AppSettingsRef.Current.Save();
+        string orig = File.ReadAllText(path);
+        string[] Kept() => Directory.GetFiles(dir, "settings.json.corrupt-*");
+        foreach (var f in Kept()) File.Delete(f);
+        byte[] bad = "{\"Language\":"u8.ToArray();
+        try
+        {
+            UwView.Localization.Localizer.Instance.SetLanguage("ja");
+            File.WriteAllBytes(path, bad);
+            var loaded = AppSettings.Load();                       // 読めないので既定
+            loaded.Save();                                         // 起動のときの保存と同じ
+            Assert.NotNull(AppSettings.LastCorruptKept);
+            view.ShowSettingsSaveState();                          // この画面で受け取る（知らせは 1 回だけなので、ほかの試験が残した画面に取られないように）
+            Dispatcher.UIThread.RunJobs();
+            var kept = Assert.Single(Kept());
+            Assert.Equal(bad, File.ReadAllBytes(kept));            // 元のバイトが残る
+            Assert.True(UwView.Core.SmallFile.IsJson(File.ReadAllBytes(path)));
+            Assert.Contains("設定ファイルが壊れていて", view.ChangeBannerShown);
+            Assert.Contains(kept, view.ChangeBannerShown);
+            Assert.Null(AppSettings.LastCorruptKept);              // 知らせは 1 回
+            loaded.Save();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(Kept());                                 // もう読めるので写さない
+        }
+        finally
+        {
+            File.WriteAllText(path, orig);
+            foreach (var f in Kept()) File.Delete(f);
+            w.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void 型の違う設定とnullも既定で上書きせず_写して残す()
+    {
+        // 指示-20261211-10（GeoApl開発課の気づき）: JSON としては読めるが設定として読めない物は、前の直しでは写さずに上書きした
+        var (w, view, _) = UiHarness.OpenMainWindow();
+        string path = AppSettings.FilePath;
+        string dir = Path.GetDirectoryName(path)!;
+        AppSettingsRef.Current.Save();
+        string orig = File.ReadAllText(path);
+        string[] Kept() => Directory.GetFiles(dir, "settings.json.corrupt-*");
+        foreach (var f in Kept()) File.Delete(f);
+        try
+        {
+            int n = 0;
+            foreach (var text in new[] { "{\"SearchMaxHits\":\"abc\"}", "null", "[1,2]", "{\"Language\":1}" })
+            {
+                byte[] bad = System.Text.Encoding.UTF8.GetBytes(text);
+                File.WriteAllBytes(path, bad);
+                var loaded = AppSettings.Load();
+                loaded.Save();
+                n++;
+                var kept = Kept();
+                Assert.Equal(n, kept.Length);
+                Assert.Contains(kept, k => File.ReadAllBytes(k).AsSpan().SequenceEqual(bad));
+                Assert.False(UwView.Core.SmallFile.IsMarkedUnloadable(path));
+                loaded.Save();
+                Assert.Equal(n, Kept().Length);                    // 2 回目は写さない
+                AppSettings.TakeCorruptKept();
+                System.Threading.Thread.Sleep(1100);               // 名前の秒を変える（同じ秒でも -2 が付くが、並びを分かりやすく）
+            }
+        }
+        finally
+        {
+            File.WriteAllText(path, orig);
+            foreach (var f in Kept()) File.Delete(f);
+            AppSettings.TakeCorruptKept();
+            w.Close();
+        }
+    }
 }
