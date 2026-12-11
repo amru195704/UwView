@@ -10,7 +10,7 @@
 📖 **[uvf コマンド操作マニュアル](2-doc/uvf_コマンド操作マニュアル.md)** ・ 🖥 **[GUI の操作マニュアル](2-doc/UwView_操作マニュアル.md)**（[PDF](2-doc/UwView_操作マニュアル.pdf)） ・ 🧾 **[v2.0.0 リリースノート](https://github.com/amru195704/UwView/releases/tag/v2.0.0)**  
 ▶ **[動画で見る（YouTube・日本語）](https://www.youtube.com/playlist?list=PLVa-Z1XEnkKs)** ・ [English](https://www.youtube.com/playlist?list=PLBJs4svTLd_w) ・ [チャンネル @uwviewapp](https://www.youtube.com/@uwviewapp)
 
-> **最新版は v2.0.0「Fixed Star」。** UTF-32・UTF-16 の見分けの直しなどを入れ、画面の下に支援の案内の帯（閉じなくても作業でき、設定で止められます）が加わりました（[リリースノート](https://github.com/amru195704/UwView/releases/tag/v2.0.0)）。
+> **最新版は v2.0.x「Fixed Star」。** UTF-32・UTF-16 の見分けの直しなどを入れ、画面の下に支援の案内の帯（閉じなくても作業でき、設定で止められます）が加わりました（[リリースノート](https://github.com/amru195704/UwView/releases/tag/v2.0.0)）。
 > v1.9.0 から、無料版でも **Word・Excel・PDF の中の文字を探せる**ようになり、ダークテーマ・フォント・キーの割り当て（vi・less 風）、結果一覧へのブックマーク、ファイル指定の波かっこ `{a,b}` が入りました（[リリースノート](https://github.com/amru195704/UwView/releases/tag/v1.9.0)）。
 > 前の版 v1.8.1.9「Finder Scope」で、画面に「コマンドライン」が入り、`uvf` と同じ書き方で画面から検索できるようになりました。
 > 複数のファイルを、ワイルドカード1つでまとめて探せます。平文と **7 種類の圧縮ファイル**（gz・bz2・xz・lzma・zst・lz4・br）を混ぜても1回で済み、外部のコマンドは要りません。
@@ -27,7 +27,7 @@
 | **50GB を探して、ヒットした場所を GUI で読む** | klogg（開く＋検索）108.1 秒 | **`uvf … -open` 50.76 秒（klogg より 2.13 倍速い）** |
 | **258GB・45 億行を探して GUI へ** | klogg は開き終わるだけで 258 秒 | **`uvf … -open` 261.37 秒**で、探し終えて一覧まで出る |
 
-**表の数字は、すべて無料版（`uvf` と GUI）のものです。** 有料版の [UwView Pro](https://uvp.y42u.net/pro/) もあります（7 日間の無料試用あり）。
+**表の数字は、すべて無料版（`uvf` と GUI）のものです。** 有料版の [UwVGrep](https://tech.y42u.net/uwvgrep/)（旧 UwView Pro）もあります（7 日間の無料試用あり）。
 
 **先に負けを書きます。**
 
@@ -175,9 +175,11 @@ klogg は**索引ができるまで末尾へスクロールできません**。2
 
 ---
 
-## 有料版（UwView Pro）
+## 有料版（UwVGrep）
 
-同じファイルやログに何度も戻る使い方には、有料版の **[UwView Pro](https://uvp.y42u.net/pro/)** があります（7 日間の無料試用あり）。機能と価格は製品ページをご覧ください。
+同じファイルやログに何度も戻る使い方には、有料版の **[UwVGrep](https://tech.y42u.net/uwvgrep/)**（UwView Pro の新しい名前。CLI は `uvg`）があります（7 日間の無料試用あり）。索引（`.uwvz`）で何度でもすぐ探す・数えることができ、画面・コマンド・AI から（MCP）の 3 つの入り口で使えます。UwView Pro で買ったキーは UwVGrep でもそのまま使えます。機能と価格は製品ページをご覧ください。
+
+2 つのファイルを比べるなら [UwVCmp](https://tech.y42u.net/uwvcmp/)、日本の座標変換なら [UwGCnv](https://tech.y42u.net/uwgcnv/) もあります（[Uw シリーズ](https://tech.y42u.net/)）。
 
 ---
 
@@ -227,11 +229,11 @@ GUI の使い方（検索・結果一覧・ファイル一覧とタブ・ハイ�
 |---|---|
 | **CLI で探すだけ** | **`uvf`**（無料）— ripgrep と同等 |
 | **複数のファイル・圧縮したログ・いろいろな文字コードのファイルをまとめて探す** | **`uvf '*.log' 語`**（無料・圧縮 7 形式・docx・xlsx・pdf。文字コードは UTF-8・Shift-JIS・EUC-JP・UTF-16 を自動で見分ける） |
-| **zip・pbf（OSM）を探す** | 有料版の **[UwView Pro](https://uvp.y42u.net/pro/)** |
+| **zip・pbf（OSM）を探す** | 有料版の **[UwVGrep](https://tech.y42u.net/uwvgrep/)** |
 | **CLI で探して、ヒットした場所を GUI で読む** | **`uvf … -open`**（無料）— **いちばん短い道** |
 | **GUI で開いて眺める** | **UwView の GUI**（無料）— 開いた瞬間から末尾までスクロールできる |
-| **同じファイル・同じログに何度も戻る** | 有料版の **[UwView Pro](https://uvp.y42u.net/pro/)** |
-| 巨大ファイルを**書き換える** | **UwView Pro ＋ Edit Upgrade** |
+| **同じファイル・同じログに何度も戻る** | 有料版の **[UwVGrep](https://tech.y42u.net/uwvgrep/)** |
+| 巨大ファイルを**書き換える** | **UwVGrep ＋ Edit Upgrade** |
 | 〜3GB・インストールしたくない | **[ブラウザ版](https://amru195704.github.io/UwView/)** |
 
 **`uvf` も GUI も無料版に入っています。** 単体実行ファイル・インストーラ不要・Windows / macOS / Linux 共通。
@@ -260,7 +262,7 @@ GUI の使い方（検索・結果一覧・ファイル一覧とタブ・ハイ�
 |---|---|
 | 📖 **uvf コマンド操作マニュアル** | [2-doc/uvf_コマンド操作マニュアル.md](2-doc/uvf_コマンド操作マニュアル.md)（書き方・オプション・圧縮・正規表現・終了コード・ripgrep との対応表・性能） |
 | 🖥 **GUI の操作マニュアル** | [2-doc/UwView_操作マニュアル.md](2-doc/UwView_操作マニュアル.md) ・ [PDF](2-doc/UwView_操作マニュアル.pdf)（GUI の構成・検索・結果一覧・ファイル一覧とタブ・ハイライタ・キー操作） |
-| 🧾 **v2.0.0 のリリースノート** | [v2.0.0](https://github.com/amru195704/UwView/releases/tag/v2.0.0)（前の版 [v1.9.1](https://github.com/amru195704/UwView/releases/tag/v1.9.1)・[v1.9.0](https://github.com/amru195704/UwView/releases/tag/v1.9.0)・[v1.8.1.9](https://github.com/amru195704/UwView/releases/tag/v1.8.1.9)・[v1.7.3.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.7)・[v1.7.3.6.9](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.9)・[v1.7.3.6.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.7)・[v1.7.3.6](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6)） |
+| 🧾 **リリースノート** | [v2.0.3](https://github.com/amru195704/UwView/releases/tag/v2.0.3)（前の版 [v2.0.2](https://github.com/amru195704/UwView/releases/tag/v2.0.2)・[v2.0.1](https://github.com/amru195704/UwView/releases/tag/v2.0.1)・[v2.0.0](https://github.com/amru195704/UwView/releases/tag/v2.0.0)・[v1.9.1](https://github.com/amru195704/UwView/releases/tag/v1.9.1)・[v1.9.0](https://github.com/amru195704/UwView/releases/tag/v1.9.0)・[v1.8.1.9](https://github.com/amru195704/UwView/releases/tag/v1.8.1.9)・[v1.7.3.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.7)・[v1.7.3.6.9](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.9)・[v1.7.3.6.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.7)・[v1.7.3.6](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6)） |
 | ▶ **動画（YouTube）** | [再生リスト「UwView:日本語」](https://www.youtube.com/playlist?list=PLVa-Z1XEnkKs) ・ [English](https://www.youtube.com/playlist?list=PLBJs4svTLd_w) ・ [チャンネル @uwviewapp](https://www.youtube.com/@uwviewapp)（v1.7.3.6 の使い方 全8テーマと、まとめの1本） |
 | 📊 **実測の全データと条件** | [ベンチマーク一覧](https://uvp.y42u.net/benchmarks/)（EmEditor・klogg・010 Editor・UltraEdit・Log Viewer・grep・ripgrep・amber を 3GB〜250GB で実測。**負けている数字もそのまま載せています**） |
 | 📖 **klogg と正直に比べ直した話** | [記事](https://uvp.y42u.net/blog/uvp-klogg-open-lose-flow-win/) |
@@ -290,7 +292,7 @@ GUI の使い方（検索・結果一覧・ファイル一覧とタブ・ハイ�
 **お金よりも助かるのは**、うまく動かなかった報告（どんなファイルで、どう困ったか）と、**手元の巨大ファイルで測った結果**です
 ——**負けていた、という報告が特にありがたいです** → [Issues](https://github.com/amru195704/UwView/issues)
 
-開発資金は主に [UwView Pro](https://uvp.y42u.net/pro/) の売上でまかなっています。**Pro を買っていただくのが、いちばん直接的な支援です。**
+開発資金は主に有料版（[UwVGrep](https://tech.y42u.net/uwvgrep/)・[UwVCmp](https://tech.y42u.net/uwvcmp/)・[UwGCnv](https://tech.y42u.net/uwgcnv/)）の売上でまかなっています。**有料版を買っていただくのが、いちばん直接的な支援です。**
 
 ## ライセンス
 

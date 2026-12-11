@@ -10,7 +10,7 @@
 📖 **[uvf command manual](2-doc/uvf_コマンド操作マニュアル.md)** · 🖥 **[GUI manual](2-doc/UwView_操作マニュアル.md)** ([PDF](2-doc/UwView_操作マニュアル.pdf)) — both in Japanese · 🧾 **[v2.0.0 release notes](https://github.com/amru195704/UwView/releases/tag/v2.0.0)**  
 ▶ **[Watch on YouTube (English)](https://www.youtube.com/playlist?list=PLBJs4svTLd_w)** · [Japanese](https://www.youtube.com/playlist?list=PLVa-Z1XEnkKs) · [Channel @uwviewapp](https://www.youtube.com/@uwviewapp)
 
-> **The latest release is v2.0.0 "Fixed Star".** It fixes how UTF-32 and UTF-16 files are told apart, among other fixes, and adds a support message bar at the bottom of the window (not modal; you can turn it off in Settings) ([release notes](https://github.com/amru195704/UwView/releases/tag/v2.0.0)).
+> **The latest release is v2.0.x "Fixed Star".** It fixes how UTF-32 and UTF-16 files are told apart, among other fixes, and adds a support message bar at the bottom of the window (not modal; you can turn it off in Settings) ([release notes](https://github.com/amru195704/UwView/releases/tag/v2.0.0)).
 > Since v1.9.0, the free edition can **search the text inside Word, Excel and PDF files**, and adds a dark theme, fonts, key bindings (vi/less preset), bookmarks in the result list and brace patterns `{a,b}` ([release notes](https://github.com/amru195704/UwView/releases/tag/v1.9.0)).
 > The previous release, v1.8.1.9 "Finder Scope", added the Command Line: search from the window with the same arguments as `uvf`.
 > Search many files with a single wildcard. Mix plain text with **seven compressed formats** (gz, bz2, xz, lzma, zst, lz4, br) in one run — no external commands needed.
@@ -27,7 +27,7 @@
 | **Search 50 GB and read the hits in the GUI** | klogg (open + search) 108.1 s | **`uvf … -open` 50.76 s (2.13× faster than klogg)** |
 | **Search 258 GB / 4.5 billion lines and hand the hits to the GUI** | klogg needs 258 s just to finish opening | **`uvf … -open` 261.37 s**, search done and hit list shown |
 
-**Every figure in this table is the free edition (`uvf` and the GUI).** There is also a paid edition, [UwView Pro](https://uvp.y42u.net/en/pro-en/) (7-day free trial).
+**Every figure in this table is the free edition (`uvf` and the GUI).** There is also a paid edition, [UwVGrep](https://tech.y42u.net/uwvgrep-en/) (formerly UwView Pro; 7-day free trial).
 
 **Where we lose, first.**
 
@@ -172,9 +172,11 @@ Mouse wheel, dragging the scroll bar or `Cmd/Ctrl+End` — all reach the end str
 
 ---
 
-## The paid edition (UwView Pro)
+## The paid edition (UwVGrep)
 
-If you keep coming back to the same files or logs, there is a paid edition, **[UwView Pro](https://uvp.y42u.net/en/pro-en/)** (7-day free trial). See the product page for its features and prices.
+If you keep coming back to the same files or logs, there is a paid edition, **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** (the new name of UwView Pro; the command is `uvg`) with a 7-day free trial. It builds an index (`.uwvz`) so you can search and count the same files again and again at once, and you can use it from a window, the command line or your AI (MCP). Keys bought for UwView Pro work in UwVGrep as they are. See the product page for its features and prices.
+
+To compare two files there is [UwVCmp](https://tech.y42u.net/uwvcmp-en/), and for Japanese coordinate conversion [UwGCnv](https://tech.y42u.net/uwgcnv/) (Japanese page; [the Uw series](https://tech.y42u.net/)).
 
 ---
 
@@ -224,11 +226,11 @@ the GUI (search, hit list, file list and tabs, highlighter, keys) is covered in 
 |---|---|
 | **Search in the CLI only** | **`uvf`** (free) — on par with ripgrep |
 | **Search many files, compressed logs and files in different encodings together** | **`uvf '*.log' word`** (free; 7 compressed formats plus docx, xlsx and pdf; UTF-8, Shift-JIS, EUC-JP and UTF-16 are detected automatically) |
-| **Search zip and pbf (OSM)** | the paid **[UwView Pro](https://uvp.y42u.net/en/pro-en/)** |
+| **Search zip and pbf (OSM)** | the paid **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** |
 | **Search in the CLI and read the hits in the GUI** | **`uvf … -open`** (free) — **the shortest path** |
 | **Open a file in the GUI and look around** | **UwView GUI** (free) — scroll to the end the moment it opens |
-| **Keep coming back to the same file or logs** | the paid **[UwView Pro](https://uvp.y42u.net/en/pro-en/)** |
-| **Edit** a huge file | **UwView Pro + Edit Upgrade** |
+| **Keep coming back to the same file or logs** | the paid **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** |
+| **Edit** a huge file | **UwVGrep + Edit Upgrade** |
 | Up to ~3 GB, no install | **[Browser edition](https://amru195704.github.io/UwView/)** |
 
 **Both `uvf` and the GUI are in the free edition.** A single executable, no installer, the same on Windows / macOS / Linux.
@@ -257,7 +259,7 @@ encoding detection (UTF-8, Shift-JIS, EUC-JP, UTF-16) / live tail / tabs, bookma
 |---|---|
 | 📖 **uvf command manual** (Japanese) | [2-doc/uvf_コマンド操作マニュアル.md](2-doc/uvf_コマンド操作マニュアル.md) — syntax, options, compressed files, regular expressions, exit codes, ripgrep cheat sheet, performance |
 | 🖥 **GUI manual** (Japanese) | [2-doc/UwView_操作マニュアル.md](2-doc/UwView_操作マニュアル.md) · [PDF](2-doc/UwView_操作マニュアル.pdf) — layout, search, hit list, file list and tabs, highlighter, keys |
-| 🧾 **v2.0.0 release notes** | [v2.0.0](https://github.com/amru195704/UwView/releases/tag/v2.0.0) (previous: [v1.9.1](https://github.com/amru195704/UwView/releases/tag/v1.9.1), [v1.9.0](https://github.com/amru195704/UwView/releases/tag/v1.9.0), [v1.8.1.9](https://github.com/amru195704/UwView/releases/tag/v1.8.1.9), [v1.7.3.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.7), [v1.7.3.6.9](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.9), [v1.7.3.6.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.7), [v1.7.3.6](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6)) |
+| 🧾 **Release notes** | [v2.0.3](https://github.com/amru195704/UwView/releases/tag/v2.0.3) (previous: [v2.0.2](https://github.com/amru195704/UwView/releases/tag/v2.0.2), [v2.0.1](https://github.com/amru195704/UwView/releases/tag/v2.0.1), [v2.0.0](https://github.com/amru195704/UwView/releases/tag/v2.0.0), [v1.9.1](https://github.com/amru195704/UwView/releases/tag/v1.9.1), [v1.9.0](https://github.com/amru195704/UwView/releases/tag/v1.9.0), [v1.8.1.9](https://github.com/amru195704/UwView/releases/tag/v1.8.1.9), [v1.7.3.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.7), [v1.7.3.6.9](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.9), [v1.7.3.6.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.7), [v1.7.3.6](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6)) |
 | ▶ **Videos (YouTube)** | [Playlist "UwView\|English"](https://www.youtube.com/playlist?list=PLBJs4svTLd_w) · [Japanese](https://www.youtube.com/playlist?list=PLVa-Z1XEnkKs) · [Channel @uwviewapp](https://www.youtube.com/@uwviewapp) — how to use v1.7.3.6 in 8 topics, plus an overview video |
 | 📊 **All measurements and conditions** | [Benchmarks](https://uvp.y42u.net/en/benchmarks-en/) (EmEditor, klogg, 010 Editor, UltraEdit, Log Viewer, grep, ripgrep, amber, from 3 GB to 250 GB. **The numbers where we lose are published as they are.**) |
 | 📖 **An honest re-measurement against klogg** | [Article](https://uvp.y42u.net/en/blog/uvp-klogg-open-lose-flow-win-en/) |
@@ -287,7 +289,7 @@ If it earns its place in your work, you can support it through [GitHub Sponsors]
 **What helps more than money**: telling us when it did not work (which file, what went wrong), and **numbers from your
 own huge files** — **measurements where we lose are especially welcome** → [Issues](https://github.com/amru195704/UwView/issues)
 
-Development is funded mainly by sales of [UwView Pro](https://uvp.y42u.net/en/pro-en/). **Buying Pro is the most direct support there is.**
+Development is funded mainly by sales of the paid editions ([UwVGrep](https://tech.y42u.net/uwvgrep-en/), [UwVCmp](https://tech.y42u.net/uwvcmp-en/), [UwGCnv](https://tech.y42u.net/uwgcnv/), Japanese page). **Buying one is the most direct support there is.**
 
 ## License
 
