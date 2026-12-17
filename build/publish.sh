@@ -92,7 +92,7 @@ add_cli() { # $1=rid $2=GUI の発行先
       [ "$CLI" = uvf ] || mv -f "$clipub/uvf" "$clipub/$CLI" ;;
     linux-*)
       # Linux も NativeAOT（起動 約 0.3 秒 → 0.01 秒前後）。NativeAOT はその OS の上でしかビルドできないので、
-      # Mac の中の Linux（Colima＋Docker・/Volumes/BIWIN/Docker）で作る（build/linux-aot-cli.sh）。
+      # Mac の中の Linux（Colima＋Docker・/Volumes/Pssd2TMac/Docker）で作る（build/linux-aot-cli.sh）。
       # LINUX_AOT=0 なら NativeAOT を使わない（JIT で動く単一ファイル。Colima が無くても作れる）
       if [ "${LINUX_AOT:-1}" = 1 ]; then
         mkdir -p "$clipub"

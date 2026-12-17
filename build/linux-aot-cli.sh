@@ -3,7 +3,7 @@
 #
 # NativeAOT はその OS の上でしかビルドできないので、Mac の中の Linux（Colima＋Docker・arm64）で作る。
 # x86_64（linux-x64）も同じ arm64 の中からクロスでつなぐ。
-# 環境は /Volumes/BIWIN/Docker に置いてある（env.sh・colima-start.sh・dotnet-aot/Dockerfile）。
+# 環境は /Volumes/Pssd2TMac/Docker に置いてある（env.sh・colima-start.sh・dotnet-aot/Dockerfile）。
 # Linux でも起動が「起動アプリ → 本体（JIT）」の約 0.3 秒から、rg と同じ 0.01 秒前後になる（2026-09-25 の切り分け）。
 #
 # ソースは読み取り専用で見せ、コンテナの中へ要るものだけ写してからビルドする
@@ -16,7 +16,7 @@ set -euo pipefail
 RID="$1"; PROJ="$2"; OUTDIR="$3"
 # このリポを置いてある親フォルダ（スクリプトの場所から決める。2026-11-25 に 26-git 直下 → 26-git/Uw へ移った）
 GIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-DOCKER_DIR=/Volumes/BIWIN/Docker
+DOCKER_DIR="${UW_DOCKER_DIR:-/Volumes/Pssd2TMac/Docker}"   # 置き場所が替わったら UW_DOCKER_DIR で渡す
 IMAGE=uwview-aot:10.0
 
 source "${DOCKER_DIR}/env.sh"
