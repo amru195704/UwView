@@ -284,6 +284,7 @@ encoding detection (UTF-8, Shift-JIS, EUC-JP, UTF-16) / live tail / tabs, bookma
 ## Supporting the project
 
 **The free edition will stay free** — for personal use and for internal use inside a company.
+Features of UwView may be added, changed or removed without prior notice.
 
 If it earns its place in your work, you can support it through [GitHub Sponsors](https://github.com/sponsors/amru195704). **Entirely optional.**
 **What helps more than money**: telling us when it did not work (which file, what went wrong), and **numbers from your
