@@ -743,6 +743,7 @@ public sealed partial class FilterResultsViewModel : ObservableObject, IDisposab
     public async Task SaveAsync(Stream output, Encoding encoding)
     {
         var rows = Rows;
+        using var writing = UwView.Services.PendingWrites.Begin();   // 書き終わるまで本体の窓は閉じるのを待つ
         _saveCts = new CancellationTokenSource();
         var ct = _saveCts.Token;
         bool withContext = IncludeContextOnSave;

@@ -39,15 +39,27 @@ public partial class MainWindow : Window
                 ? "ファイルに保存しています。終わったら閉じます…" : "Saving a file. The window will close when it is done…";
         if (_waitingForWrites) return;
         _waitingForWrites = true;
+        _failuresBeforeWait = PendingWrites.FailureCount;
         PendingWrites.Finished += CloseAfterWrites;
     }
 
     private bool _waitingForWrites, _quitAfterWrites;
+    private int _failuresBeforeWait;
 
     private void CloseAfterWrites()
     {
         PendingWrites.Finished -= CloseAfterWrites;
         _waitingForWrites = false;
+        if (PendingWrites.FailureCount != _failuresBeforeWait)
+        {
+            // 書けなかった（ディスクがいっぱいなど）: 閉じずに理由を出す。保存し直すか、そのまま閉じるかは利用者が決める
+            _quitAfterWrites = false;
+            if (DataContext is ViewModels.MainViewModel failed)
+                failed.Notice = (Localizer.Instance.Culture.TwoLetterISOLanguageName == "ja"
+                    ? "保存できなかったので、閉じるのをやめました: " : "The file could not be saved, so the window was not closed: ")
+                    + PendingWrites.LastFailure;
+            return;
+        }
         if (_quitAfterWrites && Avalonia.Application.Current?.ApplicationLifetime
                 is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
             desktop.TryShutdown();

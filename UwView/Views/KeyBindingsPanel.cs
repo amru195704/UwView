@@ -279,15 +279,13 @@ public sealed class KeyBindingsPanel : UserControl
             DefaultExtension = KeyBindingSet.FileExtension.TrimStart('.'),
         });
         if (file is null) return;
-        try
+        // 一時ファイルに書いてから入れ替える。書き終わるまで、本体の窓は閉じるのを待つ
+        var result = await UwView.Services.SafeWrite.ToAsync(file.TryGetLocalPath(), file.OpenWriteAsync, async stream =>
         {
-            using var writing = UwView.Services.PendingWrites.Begin();   // 書き終わるまで、本体の窓は閉じるのを待つ
-            await using var stream = await file.OpenWriteAsync();
             await using var writer = new StreamWriter(stream);
             await writer.WriteAsync(_set.ToFileText(_mac));
-            _status.Text = L["KeysExported"];
-        }
-        catch (IOException failure) { _status.Text = failure.Message; }
+        });
+        _status.Text = result.Saved ? L["KeysExported"] : result.Error ?? "";
     }
 
     private async Task ImportAsync()

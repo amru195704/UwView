@@ -238,31 +238,42 @@ public partial class FilterResultsView : UserControl
             DefaultExtension = "txt",
         });
         if (file is null) return;
-        await SaveRowsAsync(rows, file.OpenWriteAsync);
+        await SaveRowsAsync(rows, file.TryGetLocalPath(), file.OpenWriteAsync);
     }
 
-    /// <summary>選んだ行を書く（書き終わるまで、本体の窓は閉じるのを待つ）。</summary>
-    internal async System.Threading.Tasks.Task SaveRowsAsync(List<FilterRow> rows, Func<System.Threading.Tasks.Task<Stream>> open)
+    /// <summary>選んだ行を書く（試験から。置き場所の分からない書き出し先）。</summary>
+    internal System.Threading.Tasks.Task SaveRowsAsync(List<FilterRow> rows, Func<System.Threading.Tasks.Task<Stream>> open)
+        => SaveRowsAsync(rows, null, open);
+
+    /// <summary>
+    /// 選んだ行を書く。一時ファイルに書いてから入れ替えるので、途中で失敗しても切れたファイルは残らない。
+    /// 書き終わるまで、本体の窓は閉じるのを待つ。書けなければ理由を出す。
+    /// </summary>
+    internal async System.Threading.Tasks.Task SaveRowsAsync(List<FilterRow> rows, string? path, Func<System.Threading.Tasks.Task<Stream>> open)
     {
-        using var writing = UwView.Services.PendingWrites.Begin();
-        try
+        var result = await UwView.Services.SafeWrite.ToAsync(path, open, async stream =>
         {
-            await using var stream = await open();
             await using var writer = new StreamWriter(stream, new UTF8Encoding(false), bufferSize: 1 << 16);
             for (int i = 0; i < rows.Count; i++)
             {
+                // 本文を取得できなかったときは、空行を書いて済ませない（指摘D）
                 string line = await FormatRowAsync(rows[i])
-                    ?? throw new IOException("選択行の本文を取得できませんでした。保存を中止します。");
+                    ?? throw new IOException(Ja ? "選択行の本文を取得できませんでした。保存を中止します。"
+                                                : "Could not read a selected line. Save aborted.");
                 await writer.WriteLineAsync(line);
                 if ((i & 1023) == 1023) await System.Threading.Tasks.Task.Yield();
             }
-        }
-        catch (IOException failure)
+        });
+        if (result.Outcome == UwView.Services.SafeWrite.Outcome.Failed)
         {
-            // 本文を取得できなかった場合もここへ来る（空行を書いて済ませない。指摘D）
-            UwView.Services.OperationLog.Record("選択行の保存（失敗）", TimeSpan.Zero, failure.Message);
+            UwView.Services.OperationLog.Record(Ja ? "選択行の保存（失敗）" : "Save selection (failed)", TimeSpan.Zero, result.Error ?? "");
+            await ShowSaveFailedAsync(result.Error);
         }
     }
+
+    private static bool Ja => Localizer.Instance.Culture.TwoLetterISOLanguageName == "ja";
+
+    private System.Threading.Tasks.Task ShowSaveFailedAsync(string? reason) => UwView.Services.SafeWrite.ShowFailureAsync(this, reason);
 
     private async void OnSaveClick(object? sender, RoutedEventArgs e)
     {
@@ -280,30 +291,35 @@ public partial class FilterResultsView : UserControl
 
         if (_vm.AllowExtractOptions)
             UwView.Services.ExtractSaveOptions.Remember(_vm);   // 次に開いたとき同じ指定で始める
-        await SaveAllAsync(file.OpenWriteAsync);
+        await SaveAllAsync(file.TryGetLocalPath(), file.OpenWriteAsync);
     }
 
-    /// <summary>一覧の全部を書く（書き終わるまで、本体の窓は閉じるのを待つ）。</summary>
-    internal async System.Threading.Tasks.Task SaveAllAsync(Func<System.Threading.Tasks.Task<Stream>> open)
+    /// <summary>一覧の全部を書く（試験から。置き場所の分からない書き出し先）。</summary>
+    internal System.Threading.Tasks.Task SaveAllAsync(Func<System.Threading.Tasks.Task<Stream>> open) => SaveAllAsync(null, open);
+
+    /// <summary>
+    /// 一覧の全部を書く。一時ファイルに書いてから入れ替えるので、中止・失敗のときは書きかけを残さず、
+    /// 元から有ったファイルもそのまま。書き終わるまで、本体の窓は閉じるのを待つ。書けなければ理由を出す。
+    /// </summary>
+    internal async System.Threading.Tasks.Task SaveAllAsync(string? path, Func<System.Threading.Tasks.Task<Stream>> open)
     {
-        using var writing = UwView.Services.PendingWrites.Begin();
-        bool ja = Localizer.Instance.Culture.TwoLetterISOLanguageName == "ja";
+        bool ja = Ja;
         int rows = _vm.Rows.Count;
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        try
+        var result = await UwView.Services.SafeWrite.ToAsync(path, open,
+            stream => _vm.SaveAsync(stream, new UTF8Encoding(false)));
+        watch.Stop();
+        switch (result.Outcome)
         {
-            await using var stream = await open();
-            await _vm.SaveAsync(stream, new UTF8Encoding(false));
-            watch.Stop();
-            UwView.Services.OperationLog.Record(ja ? "抽出保存" : "Save extract", watch.Elapsed,
-                ja ? $"{rows:N0} 行" : $"{rows:N0} lines");
-        }
-        catch (OperationCanceledException) { /* キャンセル: 途中までのファイルが残る */ }
-        catch (IOException failure)
-        {
-            // 本文を取得できなかった場合もここへ来る（空行を書いて済ませない。指摘4）
-            UwView.Services.OperationLog.Record(ja ? "抽出保存（失敗）" : "Save extract (failed)",
-                                                watch.Elapsed, failure.Message);
+            case UwView.Services.SafeWrite.Outcome.Saved:
+                UwView.Services.OperationLog.Record(ja ? "抽出保存" : "Save extract", watch.Elapsed,
+                    ja ? $"{rows:N0} 行" : $"{rows:N0} lines");
+                break;
+            case UwView.Services.SafeWrite.Outcome.Failed:
+                // 本文を取得できなかった場合もここへ来る（空行を書いて済ませない。指摘4）
+                UwView.Services.OperationLog.Record(ja ? "抽出保存（失敗）" : "Save extract (failed)", watch.Elapsed, result.Error ?? "");
+                await ShowSaveFailedAsync(result.Error);
+                break;
         }
     }
 }

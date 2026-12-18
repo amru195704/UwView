@@ -158,16 +158,11 @@ public partial class MainView
             DefaultExtension = "txt",
         });
         if (file is null) return;
-        using var writing = PendingWrites.Begin();   // 書き終わるまで、本体の窓は閉じるのを待つ
-        try
-        {
-            await using var stream = await file.OpenWriteAsync();
-            if (await BookmarkMemory.ExportAsync(session, stream) is { } count)
-                SetTransientStatus(L.Format("BookmarksExported", N(count)));
-        }
-        catch (IOException failure)
-        {
-            SetTransientStatus(failure.Message);
-        }
+        // 一時ファイルに書いてから入れ替える。書き終わるまで、本体の窓は閉じるのを待つ
+        int? count = null;
+        var result = await SafeWrite.ToAsync(file.TryGetLocalPath(), file.OpenWriteAsync,
+            async stream => count = await BookmarkMemory.ExportAsync(session, stream));
+        if (result.Saved && count is { } n) SetTransientStatus(L.Format("BookmarksExported", N(n)));
+        else if (result.Outcome == SafeWrite.Outcome.Failed) await SafeWrite.ShowFailureAsync(this, result.Error);
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
+using Avalonia.Platform.Storage;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -784,19 +785,23 @@ public class TextView : Control
                     DefaultExtension = "txt",
                 });
                 if (file is null) return;
-                using var writing = UwView.Services.PendingWrites.Begin();   // 書き終わるまで、本体の窓は閉じるのを待つ
-                await using var stream = await file.OpenWriteAsync();
-                await using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), 1 << 16);
-                for (long i = top; i <= bottom; i++)
+                // 一時ファイルに書いてから入れ替える。書き終わるまで、本体の窓は閉じるのを待つ。書けなければ理由を出す
+                var result = await UwView.Services.SafeWrite.ToAsync(file.TryGetLocalPath(), file.OpenWriteAsync, async stream =>
                 {
-                    await writer.WriteLineAsync(doc.GetLine(i));
-                    if ((i & 1023) == 1023)
+                    await using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), 1 << 16);
+                    for (long i = top; i <= bottom; i++)
                     {
-                        _selCopyStatus = ((double)(i - top + 1) / rows).ToString("P0", CultureInfo.CurrentCulture);
-                        NotifyChanged();
-                        await Task.Yield();
+                        await writer.WriteLineAsync(doc.GetLine(i));
+                        if ((i & 1023) == 1023)
+                        {
+                            _selCopyStatus = ((double)(i - top + 1) / rows).ToString("P0", CultureInfo.CurrentCulture);
+                            NotifyChanged();
+                            await Task.Yield();
+                        }
                     }
-                }
+                });
+                if (result.Outcome == UwView.Services.SafeWrite.Outcome.Failed)
+                    await UwView.Services.SafeWrite.ShowFailureAsync(this, result.Error);
             }
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException) { /* 中断は黙って終了 */ }

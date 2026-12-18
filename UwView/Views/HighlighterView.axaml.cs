@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using Avalonia.Platform.Storage;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using UwView.Core;
@@ -124,15 +125,15 @@ public partial class HighlighterView : UserControl
             DefaultExtension = "uwvhl",
         });
         if (file is null) return;
-        try
+        // 一時ファイルに書いてから入れ替える。書き終わるまで、本体の窓は閉じるのを待つ。書けなければ理由を出す
+        var json = Services.HighlighterIo.Export(new[] { _vm.Set });
+        var result = await UwView.Services.SafeWrite.ToAsync(file.TryGetLocalPath(), file.OpenWriteAsync, async stream =>
         {
-            var json = Services.HighlighterIo.Export(new[] { _vm.Set });
-            using var writing = UwView.Services.PendingWrites.Begin();   // 書き終わるまで、本体の窓は閉じるのを待つ
-            await using var stream = await file.OpenWriteAsync();
             await using var writer = new StreamWriter(stream);
             await writer.WriteAsync(json);
-        }
-        catch (IOException) { /* 書き込み失敗は黙って中断 */ }
+        });
+        if (result.Outcome == UwView.Services.SafeWrite.Outcome.Failed)
+            await UwView.Services.SafeWrite.ShowFailureAsync(this, result.Error);
     }
 
     private async void OnImportClick(object? sender, RoutedEventArgs e)
