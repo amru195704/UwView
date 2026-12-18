@@ -2,6 +2,8 @@ using System;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using UwView.Core;
+using UwView.Localization;
+using UwView.Services;
 
 namespace UwView.Views;
 
@@ -26,6 +28,30 @@ public partial class MainWindow : Window
         App.RequestSaveSession?.Invoke();   // LastSession（位置含む）を更新
         App.Settings.Save();                // JSON へ確定保存
         base.OnClosing(e);
+        if (e.Cancel || !PendingWrites.Any) return;
+
+        // ファイルへ書いている途中: 書き終えてから閉じる（先に閉じると、途中で切れたファイルが残る）。
+        // 窓は出したままにするので、待ちきれなければ保存のほうを中止できる
+        e.Cancel = true;
+        _quitAfterWrites |= e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown;
+        if (DataContext is ViewModels.MainViewModel vm)
+            vm.Notice = Localizer.Instance.Culture.TwoLetterISOLanguageName == "ja"
+                ? "ファイルに保存しています。終わったら閉じます…" : "Saving a file. The window will close when it is done…";
+        if (_waitingForWrites) return;
+        _waitingForWrites = true;
+        PendingWrites.Finished += CloseAfterWrites;
+    }
+
+    private bool _waitingForWrites, _quitAfterWrites;
+
+    private void CloseAfterWrites()
+    {
+        PendingWrites.Finished -= CloseAfterWrites;
+        _waitingForWrites = false;
+        if (_quitAfterWrites && Avalonia.Application.Current?.ApplicationLifetime
+                is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.TryShutdown();
+        else Close();
     }
 
     // ── macOS: NativeMenu.Menu(File/Help) のハンドラ（EventArgs）────

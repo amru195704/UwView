@@ -238,10 +238,16 @@ public partial class FilterResultsView : UserControl
             DefaultExtension = "txt",
         });
         if (file is null) return;
+        await SaveRowsAsync(rows, file.OpenWriteAsync);
+    }
 
+    /// <summary>選んだ行を書く（書き終わるまで、本体の窓は閉じるのを待つ）。</summary>
+    internal async System.Threading.Tasks.Task SaveRowsAsync(List<FilterRow> rows, Func<System.Threading.Tasks.Task<Stream>> open)
+    {
+        using var writing = UwView.Services.PendingWrites.Begin();
         try
         {
-            await using var stream = await file.OpenWriteAsync();
+            await using var stream = await open();
             await using var writer = new StreamWriter(stream, new UTF8Encoding(false), bufferSize: 1 << 16);
             for (int i = 0; i < rows.Count; i++)
             {
@@ -274,13 +280,19 @@ public partial class FilterResultsView : UserControl
 
         if (_vm.AllowExtractOptions)
             UwView.Services.ExtractSaveOptions.Remember(_vm);   // 次に開いたとき同じ指定で始める
+        await SaveAllAsync(file.OpenWriteAsync);
+    }
 
+    /// <summary>一覧の全部を書く（書き終わるまで、本体の窓は閉じるのを待つ）。</summary>
+    internal async System.Threading.Tasks.Task SaveAllAsync(Func<System.Threading.Tasks.Task<Stream>> open)
+    {
+        using var writing = UwView.Services.PendingWrites.Begin();
         bool ja = Localizer.Instance.Culture.TwoLetterISOLanguageName == "ja";
         int rows = _vm.Rows.Count;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            await using var stream = await file.OpenWriteAsync();
+            await using var stream = await open();
             await _vm.SaveAsync(stream, new UTF8Encoding(false));
             watch.Stop();
             UwView.Services.OperationLog.Record(ja ? "抽出保存" : "Save extract", watch.Elapsed,

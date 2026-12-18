@@ -784,6 +784,7 @@ public class TextView : Control
                     DefaultExtension = "txt",
                 });
                 if (file is null) return;
+                using var writing = UwView.Services.PendingWrites.Begin();   // 書き終わるまで、本体の窓は閉じるのを待つ
                 await using var stream = await file.OpenWriteAsync();
                 await using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), 1 << 16);
                 for (long i = top; i <= bottom; i++)

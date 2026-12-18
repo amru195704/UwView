@@ -127,6 +127,7 @@ public partial class HighlighterView : UserControl
         try
         {
             var json = Services.HighlighterIo.Export(new[] { _vm.Set });
+            using var writing = UwView.Services.PendingWrites.Begin();   // 書き終わるまで、本体の窓は閉じるのを待つ
             await using var stream = await file.OpenWriteAsync();
             await using var writer = new StreamWriter(stream);
             await writer.WriteAsync(json);

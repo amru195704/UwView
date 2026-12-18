@@ -158,6 +158,7 @@ public partial class MainView
             DefaultExtension = "txt",
         });
         if (file is null) return;
+        using var writing = PendingWrites.Begin();   // 書き終わるまで、本体の窓は閉じるのを待つ
         try
         {
             await using var stream = await file.OpenWriteAsync();

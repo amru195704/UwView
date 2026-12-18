@@ -282,7 +282,7 @@ public partial class MainView
         string path = OfficeDocumentFile.Probe(file.Path) is { IsDocument: true } office
             ? await ExtractOfficeAsync(file.Path, office.Kind, ct) ?? ""
             : file.Kind == CompressedKind.None ? file.Path : await ExpandForMultiAsync(file, ct) ?? "";
-        if (path.Length == 0 || ct.IsCancellationRequested) return null;
+        if (path.Length == 0 || ct.IsCancellationRequested || _ownerClosed) return null;
         if (UwView.App.DocumentOpener.OpenLocalPath(path) is not { } session) return null;
         var tab = AddSessions([session]);
         if (tab is null) return null;
@@ -325,9 +325,10 @@ public partial class MainView
             return null;
         }
 
+        if (_ownerClosed) return null;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         double fraction = 0;
-        BeginTaskProgress(
+        var task = BeginTaskProgress(
             Ja ? $"展開: {name}" : $"Expanding: {name}",
             () => (fraction, Ja ? "圧縮側の読み進み" : "read from the compressed file"),
             onCancel: linked.Cancel);
@@ -335,21 +336,22 @@ public partial class MainView
         {
             await CompressedInput.ExpandAsync(file.Path, file.Kind, dst,
                 new Progress<double>(f => fraction = f), linked.Token);
-            EndTaskProgress(null);
+            EndTaskProgress(task, null);
             return dst;
         }
         catch (OperationCanceledException)
         {
-            EndTaskProgress(null);
+            EndTaskProgress(task, null);
             return null;
         }
-        catch (Exception e) when (e is InvalidDataException or IOException)
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            EndTaskProgress(null);
+            EndTaskProgress(task, null);
             await NoticeAsync(Ja ? $"{name} を展開できませんでした。\n{e.Message}"
                                  : $"Could not expand {name}.\n{e.Message}");
             return null;
         }
+        finally { EndTaskProgress(task, null); }   // 思わぬ失敗でも、実行中のダイアログを残さない
     }
 
     /// <summary>閉じたタブを組から外す（数え直して、一覧の印を直す）。</summary>

@@ -31,36 +31,38 @@ public partial class MainView
     private async Task<string?> ExtractOfficeAsync(string path, OfficeKind kind, CancellationToken ct = default)
     {
         if (OfficeTextCache.Existing(path) is { } cached) return cached;
+        if (_ownerClosed) return null;
         string name = Path.GetFileName(path);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         double fraction = 0;
-        BeginTaskProgress(
+        var task = BeginTaskProgress(
             Ja ? $"文字を取り出して開きます: {name}" : $"Extracting the text to open: {name}",
             () => (fraction, Ja ? "取り出した割合" : "extracted"),
             onCancel: linked.Cancel);
         try
         {
             string text = await OfficeTextCache.ExtractAsync(path, kind, f => fraction = f, linked.Token);
-            EndTaskProgress(null);
+            EndTaskProgress(task, null);
             return text;
         }
         catch (OperationCanceledException)
         {
-            EndTaskProgress(null);
+            EndTaskProgress(task, null);
             return null;
         }
         catch (OfficeRejectedException e)
         {
-            EndTaskProgress(null);
+            EndTaskProgress(task, null);
             await NoticeAsync(e.Text(Ja));
             return null;
         }
-        catch (IOException e)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            EndTaskProgress(null);
+            EndTaskProgress(task, null);
             await NoticeAsync(Ja ? $"{name} の文字を取り出せませんでした。\n{e.Message}"
                                  : $"Could not extract the text of {name}.\n{e.Message}");
             return null;
         }
+        finally { EndTaskProgress(task, null); }   // 思わぬ失敗でも、実行中のダイアログを残さない
     }
 }

@@ -35,6 +35,8 @@ public partial class MainView : UserControl
         TextView.AttachHScrollBar(HScroll);
         TextView.StateChanged += (_, _) => UpdateStatus();
 
+        WatchOwnerClosed();
+
         OpenButton.Click += OnOpenClick;
         CloseButton.Click += (_, _) => CloseActiveTab();
         JumpButton.Click += OnJumpClick;
@@ -267,109 +269,9 @@ public partial class MainView : UserControl
         ToolTip.SetTip(LastOpText, OperationLog.Tip(Ja));
     }
 
-    // ── 時間のかかる処理の進捗ダイアログ ──────────
-    //
-    // 検索が終わったことと所要時間は、これまでステータスバーにしか出ていなかった。
-    // 終わると同時に結果一覧が前に出るので、その表示は読む前に隠れてしまう。
-    // 件数と所要時間を出したダイアログを残し、
-    // 閉じてから結果一覧を出す（読んでから次へ進む）。
-
-    private EditProgressWindow? _taskWindow;      // デスクトップ
-    private TaskProgressView? _taskView;          // ブラウザ（WASM）: ウィンドウが作れない
-    private Action? _taskOverlayRemove;
-    private DispatcherTimer? _taskTicker;
-
-    /// <summary>進捗ダイアログが出ているか。</summary>
-    private bool TaskProgressActive => _taskWindow is not null || _taskView is not null;
-
-    /// <summary>
-    /// 時間のかかる処理の進捗ダイアログを出す。
-    /// progress は 0..1 と補足文言を返す。完了・中止は EndTaskProgress で閉じる。
-    /// </summary>
-    private void BeginTaskProgress(string title, Func<(double Fraction, string Note)> progress, Action onCancel)
-    {
-        EndTaskProgress(null);
-
-        if (TopLevel.GetTopLevel(this) is Window owner)   // デスクトップ: 別ウィンドウ
-        {
-            var w = new EditProgressWindow(title);
-            w.Cancelled += onCancel;
-            w.Closed += (_, _) => { _taskWindow = null; _taskTicker?.Stop(); };
-            _taskWindow = w;
-            w.Show();
-            var size = owner.FrameSize ?? owner.ClientSize;
-            w.Position = new Avalonia.PixelPoint(
-                owner.Position.X + (int)((size.Width - w.Width) / 2),
-                owner.Position.Y + (int)(size.Height / 4));
-        }
-        else                                              // ブラウザ(WASM): アプリ内オーバーレイ
-        {
-            var v = new TaskProgressView(title);
-            v.Cancelled += onCancel;
-            v.CloseRequested += RemoveTaskOverlay;
-            _taskView = v;
-            _taskOverlayRemove = ShowOverlay(v, preferredWidth: 460, centered: true);
-        }
-
-        _taskTicker = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-        _taskTicker.Tick += (_, _) =>
-        {
-            if (!TaskProgressActive) { _taskTicker?.Stop(); return; }
-            var (f, note) = progress();
-            _taskWindow?.ReportFraction(f, note);
-            _taskView?.ReportFraction(f, note);
-        };
-        _taskTicker.Start();
-    }
-
-    private void RemoveTaskOverlay()
-    {
-        _taskOverlayRemove?.Invoke();
-        _taskOverlayRemove = null;
-        _taskView = null;
-        _taskTicker?.Stop();
-    }
-
-    /// <summary>
-    /// 進捗ダイアログに結果を出して残す（summary が null ならそのまま閉じる）。
-    /// 結果と所要時間はユーザーが「閉じる」を押すまで読める。
-    /// </summary>
-    /// <param name="onClosed">
-    /// ダイアログが閉じたあとにやること。結果一覧のように、完了表示を隠してしまうものはここで出す
-    /// （件数と所要時間を読んでから次が出る）。
-    /// </param>
-    private void EndTaskProgress(string? summary, Action? onClosed = null)
-    {
-        _taskTicker?.Stop();
-        _taskTicker = null;
-
-        if (_taskWindow is { } w)
-        {
-            // 中止・失敗でも「かかった時間」は残す価値がある（summary に理由が入る）
-            OperationLog.Record(w.Title ?? "", w.Elapsed, summary);
-            if (onClosed is not null) w.Closed += (_, _) => onClosed();
-            if (summary is null) { w.CloseNow(); _taskWindow = null; return; }
-            w.Finish(summary);
-            _taskWindow = null;   // 以降はユーザーが閉じる
-            return;
-        }
-
-        if (_taskView is { } v)
-        {
-            OperationLog.Record(v.TitleText, v.Elapsed, summary);
-            if (onClosed is not null) v.CloseRequested += onClosed;
-            if (summary is null) { RemoveTaskOverlay(); onClosed?.Invoke(); return; }
-            v.Finish(summary);
-            _taskView = null;     // 以降はユーザーが閉じる（CloseRequested で外れる）
-            return;
-        }
-
-        onClosed?.Invoke();
-    }
-
     private void StartSearch()
     {
-        if (_vm?.ActiveTab is not { } tab) return;
+        if (_ownerClosed || _vm?.ActiveTab is not { } tab) return;
         var text = (_vm.SearchText ?? "").Trim();
         if (text.Length == 0) { ClearSearch(); return; }
 
@@ -380,14 +282,16 @@ public partial class MainView : UserControl
         PushSearchHistory(text); // Ver1.1-A: 検索履歴に追加
 
         var session = tab.Session;
-        BeginTaskProgress(
+        var task = _searchTask = BeginTaskProgress(
             Ja ? $"検索: {text}" : $"Search: {text}",
             () => (session.SearchProgress,
                    Ja ? $"{session.SearchHits.Count:N0} 件見つかりました"
                       : $"{session.SearchHits.Count:N0} hits so far"),
             onCancel: () => session.CancelSearch());
+        _searchSession = session;
 
-        _ = session.StartSearchAsync(new SearchOptions(text, _vm.SearchIsRegex, _vm.SearchIgnoreCase));
+        _ = WatchSearchEndAsync(session, task,
+            session.StartSearchAsync(new SearchOptions(text, _vm.SearchIsRegex, _vm.SearchIgnoreCase)));
         TextView.Refresh(); // ハイライト regex は即時有効
     }
 
@@ -806,7 +710,7 @@ public partial class MainView : UserControl
         if (_autoPopupPending && _vm?.ActiveTab?.Session is { IsSearching: false, SearchInvalid: true })
         {
             _autoPopupPending = false;
-            EndTaskProgress(null);
+            if (_searchTask is { } failed) EndTaskProgress(failed, null);
             SetTransientStatus(Ja ? "正規表現が正しくありません" : "Invalid regular expression");
             return;
         }
@@ -819,10 +723,9 @@ public partial class MainView : UserControl
 
             // 結果一覧は完了ダイアログを閉じてから出す（先に出すと件数と所要時間が隠れる）
             bool any = s.SearchHits.Count > 0;
-            EndTaskProgress(
-                Ja ? $"{s.SearchHits.Count:N0} 件見つかりました"
-                   : $"Found {s.SearchHits.Count:N0} matches",
-                onClosed: any ? OpenFilterResults : null);
+            if (_searchTask is { } task && ReferenceEquals(CurrentTask, task))
+                EndTaskProgress(task, FoundText(s), onClosed: any ? OpenFilterResults : null);
+            else if (any) OpenFilterResults();   // ほかの処理のダイアログに替わっていた
         }
     }
 
@@ -939,6 +842,7 @@ public partial class MainView : UserControl
         DocumentTabViewModel? last = null;
         foreach (string path in paths)
         {
+            if (_ownerClosed) return;   // 前のファイルを開いている間に、本体の窓が閉じた
             // Word・Excel・PDF は文字を取り出して開く（v1.8.3.2。それまでは断っていた）。
             // .docx・.xlsx は中身が zip なので、zip の判定より先に見る
             if (OfficeDocumentFile.Probe(path) is { IsOffice: true } office)
@@ -1024,9 +928,11 @@ public partial class MainView : UserControl
             if (!go) return null;
         }
 
+        if (await OwnerClosedAsync()) return null;   // 確認の窓を出したまま終了した
+
         using var cts = new System.Threading.CancellationTokenSource();
         double fraction = 0;
-        BeginTaskProgress(
+        var task = BeginTaskProgress(
             Ja ? $"展開: {name}" : $"Expanding: {name}",
             () => (fraction, Ja ? "圧縮側の読み進み" : "read from the compressed file"),
             onCancel: cts.Cancel);
@@ -1035,34 +941,36 @@ public partial class MainView : UserControl
         {
             long written = await CompressedInput.ExpandAsync(path, kind, dst,
                 new Progress<double>(f => fraction = f), cts.Token);
-            EndTaskProgress(Ja ? $"{written:N0} バイトに展開しました"
+            EndTaskProgress(task, Ja ? $"{written:N0} バイトに展開しました"
                                : $"Expanded to {written:N0} bytes");
             return OpenPath(dst);
         }
         catch (OperationCanceledException)
         {
-            EndTaskProgress(Ja ? "中止しました" : "Cancelled");
+            EndTaskProgress(task, Ja ? "中止しました" : "Cancelled");
             return null;
         }
         catch (InvalidDataException)
         {
-            EndTaskProgress(Ja ? "最後まで読めませんでした" : "Could not read to the end");
+            EndTaskProgress(task, Ja ? "最後まで読めませんでした" : "Could not read to the end");
             await NoticeAsync(CompressedOpenDialog.CorruptAfterExpandMessage(name, CompressedFormats.Name(kind)));
             return null;
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            EndTaskProgress(Ja ? "書き込みに失敗しました" : "Write failed");
+            EndTaskProgress(task, Ja ? "書き込みに失敗しました" : "Write failed");
             await NoticeAsync(Ja
                 ? $"{name} を展開できませんでした（ディスクの空き容量不足かもしれません）。\n{ex.Message}"
                 : $"Could not expand {name} (the disk may be full).\n{ex.Message}");
             return null;
         }
+        finally { EndTaskProgress(task, null); }   // 思わぬ失敗でも、実行中のダイアログを残さない
     }
 
     /// <summary>お知らせを1つ出す（確認ではないので選択肢は「閉じる」だけ）。</summary>
     private async Task NoticeAsync(string message)
     {
+        if (_ownerClosed) return;   // 閉じた窓の上には出せない
         if (CompressedOpenDialog.NoticeOverride is { } stub) { stub(message); return; }
         if (TopLevel.GetTopLevel(this) is not Window owner) { SetTransientStatus(message); return; }
         await ConfirmDialog.AskAsync(owner,
@@ -1147,6 +1055,7 @@ public partial class MainView : UserControl
     /// <summary>パス1件を開いてタブに追加（Recent/Favorites/復元用）。開けなければ null。</summary>
     private DocumentTabViewModel? OpenPath(string path)
     {
+        if (_ownerClosed) return null;   // 展開・取り出しの間に、本体の窓が閉じた
         if (Utf32Rejected.FileIsUtf32(path))
         {
             // UTF-32 は扱わない。黙って失敗させず、理由を出す（オーナー指示 2026-10-24）

@@ -281,6 +281,7 @@ public sealed class KeyBindingsPanel : UserControl
         if (file is null) return;
         try
         {
+            using var writing = UwView.Services.PendingWrites.Begin();   // 書き終わるまで、本体の窓は閉じるのを待つ
             await using var stream = await file.OpenWriteAsync();
             await using var writer = new StreamWriter(stream);
             await writer.WriteAsync(_set.ToFileText(_mac));
