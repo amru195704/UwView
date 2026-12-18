@@ -11,8 +11,8 @@
 > | Applying differences in UwDiff (`uvd apply`, and applying accepted changes in the app) | [UwVCmp](https://tech-en.y42u.net/uwvcmp/) |
 >
 > - **When**: 3.0 will be released in January 2027.
-> - **Why**: each format relies on third-party components and has to be checked on three operating systems. That has become a lot of work, so we are bringing it together in UwVGrep and UwVCmp. From 3.0, these features will require a license there (a 7-day trial is available). Those sales fund development, including UwView and UwDiff.
-> - **What stays**: opening, searching and comparing large text files, multi-file search, folder comparison and key-based CSV/TSV comparison remain available at no charge.
+> - **Why**: each format relies on third-party components and has to be checked on three operating systems. That has become a lot of work, so we are bringing it together in UwVGrep and UwVCmp. From 3.0, these features will require a license there (a 7-day trial is available).
+> - **What stays**: opening, searching and comparing large text files, multi-file search, folder comparison and key-based CSV/TSV comparison **still work** as before.
 > - **Current version (2.x)**: the releases stay on GitHub and keep all their current features. Future fixes will go into 3.0 and later.
 
 **Search in the CLI, read in the GUI. A CLI/GUI tool for investigating huge logs and text files.**
@@ -307,7 +307,7 @@ Development is funded mainly by sales of the products with add-on features ([UwV
 
 ## License
 
-[PolyForm Internal Use License 1.0.0](LICENSE). **Personal use and internal business use are allowed at no charge.**
+[PolyForm Internal Use License 1.0.0](LICENSE). **Personal use and internal business use are allowed.**
 **Redistribution, bundling into a product or service, resale and supply to third parties are not permitted** — those
 require a separate commercial (redistribution) license → [Issues](https://github.com/amru195704/UwView/issues).
 **Packaging the unmodified official binaries is allowed, though** — see below.
