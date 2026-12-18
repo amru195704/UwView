@@ -24,7 +24,7 @@
 ▶ **[Watch on YouTube (English)](https://www.youtube.com/playlist?list=PLBJs4svTLd_w)** · [Japanese](https://www.youtube.com/playlist?list=PLVa-Z1XEnkKs) · [Channel @uwviewapp](https://www.youtube.com/@uwviewapp)
 
 > **The latest release is v2.0.x "Fixed Star".** It fixes how UTF-32 and UTF-16 files are told apart, among other fixes, and adds a support message bar at the bottom of the window (not modal; you can turn it off in Settings) ([release notes](https://github.com/amru195704/UwView/releases/tag/v2.0.0)).
-> Since v1.9.0, the free edition can **search the text inside Word, Excel and PDF files**, and adds a dark theme, fonts, key bindings (vi/less preset), bookmarks in the result list and brace patterns `{a,b}` ([release notes](https://github.com/amru195704/UwView/releases/tag/v1.9.0)).
+> Since v1.9.0, UwView can **search the text inside Word, Excel and PDF files**, and adds a dark theme, fonts, key bindings (vi/less preset), bookmarks in the result list and brace patterns `{a,b}` ([release notes](https://github.com/amru195704/UwView/releases/tag/v1.9.0)).
 > The previous release, v1.8.1.9 "Finder Scope", added the Command Line: search from the window with the same arguments as `uvf`.
 > Search many files with a single wildcard. Mix plain text with **seven compressed formats** (gz, bz2, xz, lzma, zst, lz4, br) in one run — no external commands needed.
 > In v1.7.3.6.9 the second search of a cached file is at or above ripgrep, confirmed on macOS, Windows and Linux ([results on three systems](#results-on-three-operating-systems)).
@@ -40,7 +40,7 @@
 | **Search 50 GB and read the hits in the GUI** | klogg (open + search) 108.1 s | **`uvf … -open` 50.76 s (2.13× faster than klogg)** |
 | **Search 258 GB / 4.5 billion lines and hand the hits to the GUI** | klogg needs 258 s just to finish opening | **`uvf … -open` 261.37 s**, search done and hit list shown |
 
-**Every figure in this table is the free edition (`uvf` and the GUI).** There is also a paid edition, [UwVGrep](https://tech.y42u.net/uwvgrep-en/) (formerly UwView Pro; 7-day free trial).
+**Every figure in this table is UwView (`uvf` and the GUI, with no key registered).** There is also [UwVGrep](https://tech.y42u.net/uwvgrep-en/) (formerly UwView Pro; 7-day trial).
 
 **Where we lose, first.**
 
@@ -93,7 +93,7 @@ Files are skipped by **the same rules as ripgrep** (`.ignore`, `.gitignore`, hid
 
 Plain search for 東京 (seconds; cold = right after dropping the cache / hot = the second run straight after)
 
-| 1st (cold) / 2nd (hot) | ripgrep 15.2.0 (s) | **`uvf`** (free, s) |
+| 1st (cold) / 2nd (hot) | ripgrep 15.2.0 (s) | **`uvf`** (s) |
 |---|---:|---:|
 | 3 GB | 3.26 / 0.31 | **3.04 / 0.29** |
 | 10 GB | 10.94 / 0.97 | **10.15 / 0.88** |
@@ -118,7 +118,7 @@ The Linux kernel source (86,602 files, about 22 KB on average) searched with `uv
 | | First (cold, s) | Second (hot, s) | Total (s) |
 |---|---:|---:|---:|
 | ripgrep 15.2.0 | 22.76 | 7.47 | 30.22 |
-| **`uvf`** (free) | 26.49 | 9.72 | 36.21 (ripgrep 1.20× faster, on par) |
+| **`uvf`** | 26.49 | 9.72 | 36.21 (ripgrep 1.20× faster, on par) |
 
 This is where **ripgrep is slightly faster** (under 1.5×, so on par). In v1.7.3.6.5 the second run took about 18× as long as ripgrep, and in v1.7.3.6.8 still about 2.2×.
 
@@ -132,7 +132,7 @@ The same test suite was also run on Windows and Linux to confirm that **everythi
 
 | ripgrep ÷ uvf (total of cold + hot) | **Mac** | Windows (reference) | Linux (reference) |
 |---|---:|---:|---:|
-| Free `uvf`, seven searches (3 GB / 10 GB) | **1.08 / 1.08** (on par) | 1.46 / 1.92 | 1.32 / 1.06 |
+| `uvf`, seven searches (3 GB / 10 GB) | **1.08 / 1.08** (on par) | 1.46 / 1.92 | 1.32 / 1.06 |
 | Output check | **0 mismatches** | 0 mismatches | 0 mismatches |
 
 
@@ -179,15 +179,15 @@ klogg **cannot scroll to the end until its index is built** — **4 min 18 s** a
 | 258.68 GB, 4.5 billion lines | Until you can reach the end | What the GUI shows |
 |---|---|---|
 | klogg 24.11.0 | **4 min 18 s** | only the start, until the index is built |
-| **UwView (free)** | **no wait** | the text (line numbers once the index is built; finishes opening in 4 min 15.5 s) |
+| **UwView** | **no wait** | the text (line numbers once the index is built; finishes opening in 4 min 15.5 s) |
 
 Mouse wheel, dragging the scroll bar or `Cmd/Ctrl+End` — all reach the end straight after opening. Jumping to a line number feels instant whatever the file size (0.003 ms at 890 million lines).
 
 ---
 
-## The paid edition (UwVGrep)
+## The advanced version (UwVGrep)
 
-If you keep coming back to the same files or logs, there is a paid edition, **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** (the new name of UwView Pro; the command is `uvg`) with a 7-day free trial. It builds an index (`.uwvz`) so you can search and count the same files again and again at once, and you can use it from a window, the command line or your AI (MCP). Keys bought for UwView Pro work in UwVGrep as they are. See the product page for its features and prices.
+If you keep coming back to the same files or logs, there is **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** (the new name of UwView Pro; the command is `uvg`) with a 7-day trial. It builds an index (`.uwvz`) so you can search and count the same files again and again at once, and you can use it from a window, the command line or your AI (MCP). Keys bought for UwView Pro work in UwVGrep as they are. See the product page for its features and prices.
 
 To compare two files there is [UwVCmp](https://tech.y42u.net/uwvcmp-en/), and for Japanese coordinate conversion [UwGCnv](https://tech.y42u.net/uwgcnv/) (Japanese page; [the Uw series](https://tech.y42u.net/)).
 
@@ -237,16 +237,16 @@ the GUI (search, hit list, file list and tabs, highlighter, keys) is covered in 
 
 | You want to… | Use |
 |---|---|
-| **Search in the CLI only** | **`uvf`** (free) — on par with ripgrep |
-| **Search many files, compressed logs and files in different encodings together** | **`uvf '*.log' word`** (free; 7 compressed formats plus docx, xlsx and pdf; UTF-8, Shift-JIS, EUC-JP and UTF-16 are detected automatically) |
-| **Search zip and pbf (OSM)** | the paid **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** |
-| **Search in the CLI and read the hits in the GUI** | **`uvf … -open`** (free) — **the shortest path** |
-| **Open a file in the GUI and look around** | **UwView GUI** (free) — scroll to the end the moment it opens |
-| **Keep coming back to the same file or logs** | the paid **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** |
+| **Search in the CLI only** | **`uvf`** — on par with ripgrep |
+| **Search many files, compressed logs and files in different encodings together** | **`uvf '*.log' word`** (7 compressed formats plus docx, xlsx and pdf; UTF-8, Shift-JIS, EUC-JP and UTF-16 are detected automatically) |
+| **Search zip and pbf (OSM)** | the advanced version, **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** |
+| **Search in the CLI and read the hits in the GUI** | **`uvf … -open`** — **the shortest path** |
+| **Open a file in the GUI and look around** | **UwView GUI** — scroll to the end the moment it opens |
+| **Keep coming back to the same file or logs** | the advanced version, **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** |
 | **Edit** a huge file | **UwVGrep + Edit Upgrade** |
 | Up to ~3 GB, no install | **[Browser edition](https://amru195704.github.io/UwView/)** |
 
-**Both `uvf` and the GUI are in the free edition.** A single executable, no installer, the same on Windows / macOS / Linux.
+**Both `uvf` and the GUI come in one UwView package.** A single executable, no installer, the same on Windows / macOS / Linux.
 
 ---
 
@@ -256,7 +256,7 @@ the GUI (search, hit list, file list and tabs, highlighter, keys) is covered in 
 **search many files at once** (wildcards, `**`, comma lists; `.ignore` / `.gitignore` follow ripgrep's rules) /
 **search 7 compressed formats as they are** (gz, bz2, xz, lzma, zst, lz4, br; no external commands; mix with plain text in one run)
 
-**GUI**: **measured up to 258.68 GB / 4.5 billion lines** (with the free edition) / scroll to the end the moment it opens / hit list (original line numbers, jump, context, save) /
+**GUI**: **measured up to 258.68 GB / 4.5 billion lines** / scroll to the end the moment it opens / hit list (original line numbers, jump, context, save) /
 read results from many files (file list, up to 8 tabs) / colour several keywords (32 colours, 7 presets, `.uwvhl`) / minimap /
 encoding detection (UTF-8, Shift-JIS, EUC-JP, UTF-16) / live tail / tabs, bookmarks, horizontal scroll, session restore / identical rendering on every OS
 
@@ -296,18 +296,18 @@ encoding detection (UTF-8, Shift-JIS, EUC-JP, UTF-16) / live tail / tabs, bookma
 
 ## Supporting the project
 
-**The free edition will stay free** — for personal use and for internal use inside a company.
+**UwView works without a license key** — for personal use and for internal use inside a company (see License below).
 Features of UwView may be added, changed or removed without prior notice.
 
 If it earns its place in your work, you can support it through [GitHub Sponsors](https://github.com/sponsors/amru195704). **Entirely optional.**
 **What helps more than money**: telling us when it did not work (which file, what went wrong), and **numbers from your
 own huge files** — **measurements where we lose are especially welcome** → [Issues](https://github.com/amru195704/UwView/issues)
 
-Development is funded mainly by sales of the paid editions ([UwVGrep](https://tech.y42u.net/uwvgrep-en/), [UwVCmp](https://tech.y42u.net/uwvcmp-en/), [UwGCnv](https://tech.y42u.net/uwgcnv/), Japanese page). **Buying one is the most direct support there is.**
+Development is funded mainly by sales of the products with add-on features ([UwVGrep](https://tech.y42u.net/uwvgrep-en/), [UwVCmp](https://tech.y42u.net/uwvcmp-en/), [UwGCnv](https://tech.y42u.net/uwgcnv/), Japanese page). **Buying one is the most direct support there is.**
 
 ## License
 
-[PolyForm Internal Use License 1.0.0](LICENSE). **Free for personal use and internal business use.**
+[PolyForm Internal Use License 1.0.0](LICENSE). **Personal use and internal business use are allowed at no charge.**
 **Redistribution, bundling into a product or service, resale and supply to third parties are not permitted** — those
 require a separate commercial (redistribution) license → [Issues](https://github.com/amru195704/UwView/issues).
 **Packaging the unmodified official binaries is allowed, though** — see below.
