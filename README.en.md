@@ -10,7 +10,7 @@
 > | Opening, searching and comparing text in PDF, Word and Excel files | [UwVGrep](https://tech-en.y42u.net/uwvgrep/), [UwVCmp](https://tech-en.y42u.net/uwvcmp/) |
 > | Applying differences in UwDiff (`uvd apply`, and applying accepted changes in the app) | [UwVCmp](https://tech-en.y42u.net/uwvcmp/) |
 >
-> - **When**: the release date of 3.0 is not set. Once it is, we will announce it here at least 30 days in advance.
+> - **When**: 3.0 will be released in January 2027.
 > - **Why**: each format relies on third-party components and has to be checked on three operating systems. That has become a lot of work, so we are bringing it together in UwVGrep and UwVCmp. From 3.0, these features will require a license there (a 7-day trial is available). Those sales fund development, including UwView and UwDiff.
 > - **What stays**: opening, searching and comparing large text files, multi-file search, folder comparison and key-based CSV/TSV comparison remain available at no charge.
 > - **Current version (2.x)**: the releases stay on GitHub and keep all their current features. Future fixes will go into 3.0 and later.
