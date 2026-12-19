@@ -156,7 +156,7 @@ public class SupportNoticeTests : IDisposable
     public async Task 版数の1行目は変えない()
     {
         var r = await Run(true, NoSettings(), false, "--version");
-        Assert.Equal("uvf 2.0.0 (build 26.11.20.10)\n" + SupportPromptText.CliLine(false) + "\n", r.Out);
+        Assert.Equal("uvf (UwView) 2.0.0 (build 26.11.20.10)\n" + SupportPromptText.CliLine(false) + "\n", r.Out);
     }
 
     [Fact]

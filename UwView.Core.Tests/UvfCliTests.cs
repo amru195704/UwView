@@ -700,7 +700,7 @@ public class UvfCliTests : IDisposable
         using var stdout = new MemoryStream();
         var env = new UvfEnvironment { StdOut = stdout, StdErr = new StringWriter(), AppVersion = "1.7.3.6.9", BuildNumber = "26.10.04.19" };
         Assert.Equal(UvfExit.Found, await UvfCli.RunAsync(["--version"], env));
-        Assert.Equal("uvf 1.7.3.6.9 (build 26.10.04.19)\n", Encoding.UTF8.GetString(stdout.ToArray()));
+        Assert.Equal("uvf (UwView) 1.7.3.6.9 (build 26.10.04.19)\n", Encoding.UTF8.GetString(stdout.ToArray()));
     }
 
     [Fact]

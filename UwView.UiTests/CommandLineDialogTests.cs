@@ -189,7 +189,7 @@ public class CommandLineDialogTests : IDisposable
         var vm = Vm("", "--version");
         Assert.True(vm.CanRun);
         await vm.RunAsync();
-        Assert.StartsWith("uvf ", vm.OutputLines[0]);
+        Assert.StartsWith("uvf (UwView) ", vm.OutputLines[0]);
 
         vm.SearchPattern = "--help files";
         await vm.RunAsync();

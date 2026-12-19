@@ -154,6 +154,16 @@ public static class UvfCli
     public static string OptionLetters(UvfInvocation inv)
         => (inv.IgnoreCase ? "i" : "") + (inv.Regex ? "E" : "") + (inv.Invert ? "v" : "");
 
+    /// <summary>
+    /// <c>--version</c> の頭（コマンドと製品名。指示-20261219-32: ほかの 5 製品と同じ <c>uvf (UwView) 2.0.5 (build …)</c> の形にそろえた）。
+    /// </summary>
+    internal static string VersionTool(string tool) => tool switch
+    {
+        "uvf" => "uvf (UwView)",
+        "uvg" => "uvg (UwVGrep)",
+        _ => tool,
+    };
+
     public static string Usage(bool ja, string tool = "uvf") => (ja
         ? """
           使い方（この2つの形だけです）:
@@ -392,7 +402,7 @@ public static class UvfCli
             {
                 case "--version" or "-version" or "--Version":
                     await WriteLineAsync(env.StdOut,
-                        AppEdition.VersionLine(tool, env.AppVersion.Length > 0 ? env.AppVersion : "?", env.BuildNumber), ct);
+                        AppEdition.VersionLine(VersionTool(tool), env.AppVersion.Length > 0 ? env.AppVersion : "?", env.BuildNumber), ct);
                     await WriteSupportLineAsync(env, ja, ct);
                     return UvfExit.Found;
                 case "--help" or "-h" or "-help" or "--Help":

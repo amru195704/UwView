@@ -28,7 +28,8 @@ public static class AppEdition
         => assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(m => m.Key == "BuildNumber")?.Value ?? "";
 
     /// <summary>
-    /// <c>--version</c> の 1 行（<c>uvf 1.7.3.6.9 (build 26.10.04.19)</c>）。版数は 2 つ目の語のまま（読むスクリプトを壊さない）。
+    /// <c>--version</c> の 1 行（<c>uvf (UwView) 2.0.5 (build 26.12.19.16)</c>）。<paramref name="tool"/> は「コマンド (製品名)」。
+    /// 6 製品とも「コマンド (製品名) 版 (build …)」の形（指示-20261219-32。前の uvf は製品名が無く、版数が 2 つ目の語だった）。
     /// ビルド番号は画面の About と同じ値（10.4修正）。
     /// </summary>
     public static string VersionLine(string tool, string version, string buildNumber)
