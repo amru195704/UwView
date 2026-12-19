@@ -26,7 +26,7 @@ public enum CompressedOpenMethod
 ///
 /// 2つ目の行は<b>ここには実装を持たない</b>。呼び手が起動時に
 /// <see cref="ConverterAvailable"/> を立て、<see cref="ConverterLabel"/> を入れるまでは、
-/// 行はグレーアウトのまま、クリックで有料版の案内を出す。
+/// 行はグレーアウトのまま、クリックで UwVGrep の案内を出す。
 /// </summary>
 public static class CompressedOpenDialog
 {
@@ -38,7 +38,7 @@ public static class CompressedOpenDialog
     /// </summary>
     public static (string Ja, string En, string DetailJa, string DetailEn)? ConverterLabel { get; set; }
 
-    /// <summary>有料版の案内を開く（グレーアウトした行を押したとき）。</summary>
+    /// <summary>UwVGrep の案内を開く（グレーアウトした行を押したとき）。</summary>
     public static Action? ShowUpgradeInfo { get; set; }
 
     /// <summary>前回選んだ方式（設定から復元して次回の既定にする）。</summary>
@@ -190,8 +190,8 @@ public static class CompressedOpenDialog
               "Writes the decompressed file next to the original, then opens it (same result as running `gunzip` first)."));
         expand.Click += (_, _) => { result = CompressedOpenMethod.Expand; dialog.Close(); };
 
-        var label = ConverterLabel ?? ("有料版（UwView Pro）で開く", "Open with the paid edition, UwView Pro",
-                                       "有料版（UwView Pro）の機能です。", "A feature of the paid edition, UwView Pro.");
+        var label = ConverterLabel ?? ("UwVGrep で開く", "Open with UwVGrep",
+                                       "UwVGrep（追加機能）の機能です。", "An add-on feature of UwVGrep.");
         var convert = MethodButton(T(label.Ja, label.En), T(label.DetailJa, label.DetailEn));
         convert.IsEnabled = proOk;
         if (proOk)
@@ -209,8 +209,8 @@ public static class CompressedOpenDialog
                 Padding = new Thickness(14, 10),
                 Foreground = UwView.Services.ThemeColors.Get("Uv_8A8A8A", new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x8A))),
             };
-            ToolTip.SetTip(upsell, T("有料版（UwView Pro）の機能です（クリックで案内）",
-                                     "A feature of the paid edition, UwView Pro — click for details"));
+            ToolTip.SetTip(upsell, T("UwVGrep（追加機能）の機能です（クリックで案内）",
+                                     "An add-on feature of UwVGrep — click for details"));
             upsell.Click += (_, _) => ShowUpgradeInfo?.Invoke();
             convertRow = upsell;
         }

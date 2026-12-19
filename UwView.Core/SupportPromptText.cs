@@ -39,8 +39,8 @@ public static class SupportPromptText
 
     /// <summary>本文 4（小さめ。［支援する］の横）。リンク先は <see cref="SiteLinks.PaidEditionLink"/>。</summary>
     public static string ProLine(bool ja) => ja
-        ? "会社でお使いなら、UwView Pro の購入が支援になります。"
-        : "Using it at work? Buying UwView Pro supports it.";
+        ? "会社でお使いなら、UwVGrep の購入が支援になります。"
+        : "Using it at work? Buying UwVGrep supports it.";
 
     /// <summary>ボタン 1。</summary>
     public static string SupportButton(bool ja) => ja ? "支援する（GitHub Sponsors）" : "Support (GitHub Sponsors)";

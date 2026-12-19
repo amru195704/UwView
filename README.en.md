@@ -189,7 +189,7 @@ Mouse wheel, dragging the scroll bar or `Cmd/Ctrl+End` — all reach the end str
 
 If you keep coming back to the same files or logs, there is **[UwVGrep](https://tech-en.y42u.net/uwvgrep/)** (the new name of UwView Pro; the command is `uvg`) with a 7-day trial. It builds an index (`.uwvz`) so you can search and count the same files again and again at once, and you can use it from a window, the command line or your AI (MCP). Keys bought for UwView Pro work in UwVGrep as they are. See the product page for its features and prices.
 
-To compare two files there is [UwVCmp](https://tech.y42u.net/uwvcmp-en/), and for Japanese coordinate conversion [UwGCnv](https://tech.y42u.net/uwgcnv/) (Japanese page; [the Uw series](https://tech.y42u.net/)).
+To compare two files there is [UwVCmp](https://tech-en.y42u.net/uwvcmp/) ([the Uw series](https://tech.y42u.net/), Japanese page).
 
 ---
 
@@ -303,7 +303,7 @@ If it earns its place in your work, you can support it through [GitHub Sponsors]
 **What helps more than money**: telling us when it did not work (which file, what went wrong), and **numbers from your
 own huge files** — **measurements where we lose are especially welcome** → [Issues](https://github.com/amru195704/UwView/issues)
 
-Development is funded mainly by sales of the products with add-on features ([UwVGrep](https://tech-en.y42u.net/uwvgrep/), [UwVCmp](https://tech.y42u.net/uwvcmp-en/), [UwGCnv](https://tech.y42u.net/uwgcnv/), Japanese page). **Buying one is the most direct support there is.**
+Development is funded mainly by sales of the products with add-on features ([UwVGrep](https://tech-en.y42u.net/uwvgrep/), [UwVCmp](https://tech-en.y42u.net/uwvcmp/)). **Buying one is the most direct support there is.**
 
 ## License
 

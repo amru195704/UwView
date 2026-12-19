@@ -112,8 +112,8 @@ public sealed class BrowserStartupNotice : UserControl
               "Right after a file is opened, the index is being built. The scrollbar is disabled until it finishes "
               + "(watch for \"Indexing\" at the bottom). You can still move with the keyboard and the mouse wheel.")));
         card.Children.Add(Bullet("4.",
-            T("有料版（UwView Pro）もあります。",
-              "A paid edition, UwView Pro, is also available.")));
+            T("UwVGrep（追加機能）もあります。",
+              "UwVGrep, with add-on features, is also available.")));
 
         card.Children.Add(new StackPanel
         {
@@ -125,9 +125,9 @@ public sealed class BrowserStartupNotice : UserControl
                 LinkButton("import", T("デスクトップ版を入手（無料）", "Get the desktop version (free)"),
                            () => SiteLinks.DownloadLink,
                            T("無料版 UwView の入手ページを開く", "Open the download page for the free UwView")),
-                LinkButton("open-new", T("UwView Pro を見る", "See UwView Pro"),
+                LinkButton("open-new", T("UwVGrep を見る", "See UwVGrep"),
                            () => SiteLinks.PaidEditionLink,
-                           T("UwView Pro の紹介ページを開く", "Open the UwView Pro product page")),
+                           T("UwVGrep の紹介ページを開く", "Open the UwVGrep product page")),
             },
         });
 

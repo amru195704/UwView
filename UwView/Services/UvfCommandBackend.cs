@@ -37,7 +37,7 @@ public sealed class UvfCommandBackend(UvfGuiTarget? gui = null) : ICommandLineBa
     {
         if (argv.Count == 0) return ("ファイルを指定してください", "Specify the files");
         if (argv.FirstOrDefault(a => UnsupportedOptions.Contains(a)) is { } option)
-            return ($"{option} は有料版（UwView Pro）の機能です", $"{option} is a feature of the paid edition, UwView Pro");
+            return ($"{option} は UwVGrep（追加機能）の機能です", $"{option} is an add-on feature of UwVGrep");
         if (TakesNoFile(argv)) return null;
         var (_, ja, en) = UvfCli.Parse(argv);
         return ja is null ? null : (ja, en!);

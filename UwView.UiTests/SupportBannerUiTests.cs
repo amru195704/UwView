@@ -83,7 +83,7 @@ public class SupportBannerUiTests
             Assert.Equal("支援する（GitHub Sponsors）", Named<Button>(banner, "SupportSponsorButton").Content);
             Assert.Equal("後で", Named<Button>(banner, "SupportLaterButton").Content);
             Assert.Equal("もう表示しない", Named<Button>(banner, "SupportNeverButton").Content);
-            Assert.Contains("UwView Pro", Named<TextBlock>(banner, "SupportProLink").Text);
+            Assert.Contains("UwVGrep", Named<TextBlock>(banner, "SupportProLink").Text);
             // 本文・検索欄はそのまま使える（覆わない・止めない）
             Assert.True(UiHarness.Find<Control>(view, "TextView").IsEffectivelyEnabled);
             Assert.True(UiHarness.Find<Button>(view, "SearchButton").IsEffectivelyEnabled);

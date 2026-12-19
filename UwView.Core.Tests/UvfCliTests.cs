@@ -455,7 +455,7 @@ public class UvfCliTests : IDisposable
     /// テキストとして走査すると圧縮バイトを探しにいき「1件も無い」と答えてしまうので、名指しで断る。
     /// </summary>
     [Fact]
-    public async Task pbfは断って有料版を案内する()
+    public async Task pbfは断ってUwVGrepを案内する()
     {
         // 先頭が [長さ4バイト][BlobHeader("OSMHeader")] なら pbf（中身で見分ける）
         var header = new byte[] { 0, 0, 0, 14, 0x0A, 9 };
@@ -465,7 +465,7 @@ public class UvfCliTests : IDisposable
 
         Assert.Equal(UvfExit.Error, run.Exit);
         Assert.Contains("pbf", run.Err);
-        Assert.Contains("paid edition", run.Err);              // 製品名だけの案内（コマンドの例は出さない）
+        Assert.Contains("add-on feature of UwVGrep", run.Err);              // 製品名だけの案内（コマンドの例は出さない）
         Assert.Empty(run.Out);
     }
 

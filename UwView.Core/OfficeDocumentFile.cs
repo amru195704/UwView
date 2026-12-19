@@ -137,8 +137,8 @@ public static class OfficeDocumentFile
         _ => "",
     };
 
-    /// <summary>この版では探さないときの文（製品名だけで有料版を案内する）。</summary>
+    /// <summary>この版では探さないときの文（製品名だけで UwVGrep を案内する）。</summary>
     public static string UnsupportedText(string name, bool japanese) => japanese
-        ? $"{name}: Word・Excel・PDF を探すのは有料版（UwView Pro）の機能です"
-        : $"{name}: searching Word, Excel and PDF files is a feature of the paid edition, UwView Pro";
+        ? $"{name}: Word・Excel・PDF を探すのは UwVGrep（追加機能）の機能です"
+        : $"{name}: searching Word, Excel and PDF files is an add-on feature of UwVGrep";
 }

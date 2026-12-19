@@ -27,13 +27,13 @@ public static class SiteLinks
     public const string Support = "https://uvp.y42u.net/support/";
     public const string SupportEn = "https://uvp.y42u.net/en/support-en/";
 
-    /// <summary>有料版の紹介。</summary>
-    public const string PaidEdition = "https://uvp.y42u.net/pro/";
-    public const string PaidEditionEn = "https://uvp.y42u.net/en/pro-en/";
+    /// <summary>UwVGrep（追加機能）の紹介。</summary>
+    public const string PaidEdition = "https://tech.y42u.net/uwvgrep/";
+    public const string PaidEditionEn = "https://tech-en.y42u.net/uwvgrep/";
 
-    /// <summary>ダウンロード。</summary>
-    public const string Download = "https://uvp.y42u.net/download/";
-    public const string DownloadEn = "https://uvp.y42u.net/en/download-en/";
+    /// <summary>ダウンロード（tech のダウンロードの UwView の節）。</summary>
+    public const string Download = "https://tech.y42u.net/download/#uwview";
+    public const string DownloadEn = "https://tech-en.y42u.net/download/#uwview";
 
     /// <summary>プライバシーポリシー。</summary>
     public const string Privacy = "https://uvp.y42u.net/privacy-policy/";

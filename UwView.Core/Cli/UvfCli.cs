@@ -194,8 +194,8 @@ public static class UvfCli
           入力の種類（拡張子で見分けます。.gz なのに中身が gzip でなければ知らせます）:
             gz           展開しながら探します（1つでも、複数ファイルに混ぜても）
             bz2 xz lzma zst lz4 br  同じく展開しながら探します（外部コマンドは使いません）
-            zip          扱えません（展開してから探してください。この形式は有料版（UwView Pro）で扱えます）
-            pbf          扱えません（OSM の pbf。この形式は有料版（UwView Pro）で扱えます）
+            zip          扱えません（展開してから探してください。この形式は UwVGrep（追加機能）の機能です）
+            pbf          扱えません（OSM の pbf。この形式は UwVGrep（追加機能）の機能です）
             docx xlsx pdf Word・Excel・PDF。文字を取り出しながら探します（元の形式には書き出しません）
                          Word：段落を 1 行ずつ・表は 1 行をセルのタブ区切りで・脚注とコメントは [脚注] [コメント] を付けて
                          Excel：シート名!行番号<TAB>セル<TAB>…（表示されている値。--raw で元の値）
@@ -252,8 +252,8 @@ public static class UvfCli
           Input types (decided by the file extension; a .gz that is not gzip is reported):
             gz           searched while decompressing (alone or mixed with plain files)
             bz2 xz lzma zst lz4 br  the same, decompressed here (no external command is used)
-            zip          not supported (extract it first; the paid edition, UwView Pro, supports this format)
-            pbf          not supported (OSM pbf; the paid edition, UwView Pro, supports this format)
+            zip          not supported (extract it first; this format is an add-on feature of UwVGrep)
+            pbf          not supported (OSM pbf; this format is an add-on feature of UwVGrep)
             docx xlsx pdf Word, Excel, PDF; the text is extracted while searching (never written back)
                          Word: one line per paragraph; a table row is one line with tab-separated cells; footnotes and
                          comments follow with a prefix. Excel: sheet!row<TAB>cell<TAB>… (displayed values; --raw for the
@@ -553,8 +553,8 @@ public static class UvfCli
             // pbf はここでは探さない。テキストとして走査すると「1件も無い」と答えてしまう
             if (OsmPbfFile.Is(inv.File!))
             {
-                Err(T($"{Path.GetFileName(inv.File!)} は OSM の pbf です。この形式は有料版（UwView Pro）で扱えます",
-                      $"{Path.GetFileName(inv.File!)} is an OSM pbf file; the paid edition, UwView Pro, supports this format"));
+                Err(T($"{Path.GetFileName(inv.File!)} は OSM の pbf です。この形式は UwVGrep（追加機能）の機能です",
+                      $"{Path.GetFileName(inv.File!)} is an OSM pbf file; this format is an add-on feature of UwVGrep"));
                 return UvfExit.Error;
             }
             var probe = CompressedInput.Probe(inv.File!);
@@ -705,8 +705,8 @@ public static class UvfCli
             if (looks[i].Pbf)
             {
                 compressed.Add(file);
-                env.StdErr.WriteLine(t($"{env.ToolName}: pbf は対象外です（この形式は有料版（UwView Pro）で扱えます）: {file}",
-                                       $"{env.ToolName}: pbf files are not searched (the paid edition, UwView Pro, supports this format): {file}"));
+                env.StdErr.WriteLine(t($"{env.ToolName}: pbf は対象外です（この形式は UwVGrep（追加機能）の機能です）: {file}",
+                                       $"{env.ToolName}: pbf files are not searched (this format is an add-on feature of UwVGrep): {file}"));
                 continue;
             }
             if (looks[i].Office is { IsRejected: true } rejectedOffice)
@@ -762,8 +762,8 @@ public static class UvfCli
             compressed.Add(file);
             env.StdErr.WriteLine(office.IsOffice ? $"{env.ToolName}: {OfficeNotice(office, file, t)}"
                 : pbf
-                ? t($"{env.ToolName}: pbf は対象外です（この形式は有料版（UwView Pro）で扱えます）: {file}",
-                    $"{env.ToolName}: pbf files are not searched (the paid edition, UwView Pro, supports this format): {file}")
+                ? t($"{env.ToolName}: pbf は対象外です（この形式は UwVGrep（追加機能）の機能です）: {file}",
+                    $"{env.ToolName}: pbf files are not searched (this format is an add-on feature of UwVGrep): {file}")
                 : probe.Kind == CompressedKind.Zip && !probe.IsRejected
                     ? t($"{env.ToolName}: zip は検索の対象外です（展開してから検索してください）: {file}",
                         $"{env.ToolName}: zip files are not searched (extract them first): {file}")
