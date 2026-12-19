@@ -40,7 +40,7 @@
 | **Search 50 GB and read the hits in the GUI** | klogg (open + search) 108.1 s | **`uvf … -open` 50.76 s (2.13× faster than klogg)** |
 | **Search 258 GB / 4.5 billion lines and hand the hits to the GUI** | klogg needs 258 s just to finish opening | **`uvf … -open` 261.37 s**, search done and hit list shown |
 
-**Every figure in this table is UwView (`uvf` and the GUI, with no key registered).** There is also [UwVGrep](https://tech.y42u.net/uwvgrep-en/) (formerly UwView Pro; 7-day trial).
+**Every figure in this table is UwView (`uvf` and the GUI, with no key registered).** There is also [UwVGrep](https://tech-en.y42u.net/uwvgrep/) (formerly UwView Pro; 7-day trial).
 
 **Where we lose, first.**
 
@@ -187,7 +187,7 @@ Mouse wheel, dragging the scroll bar or `Cmd/Ctrl+End` — all reach the end str
 
 ## The advanced version (UwVGrep)
 
-If you keep coming back to the same files or logs, there is **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** (the new name of UwView Pro; the command is `uvg`) with a 7-day trial. It builds an index (`.uwvz`) so you can search and count the same files again and again at once, and you can use it from a window, the command line or your AI (MCP). Keys bought for UwView Pro work in UwVGrep as they are. See the product page for its features and prices.
+If you keep coming back to the same files or logs, there is **[UwVGrep](https://tech-en.y42u.net/uwvgrep/)** (the new name of UwView Pro; the command is `uvg`) with a 7-day trial. It builds an index (`.uwvz`) so you can search and count the same files again and again at once, and you can use it from a window, the command line or your AI (MCP). Keys bought for UwView Pro work in UwVGrep as they are. See the product page for its features and prices.
 
 To compare two files there is [UwVCmp](https://tech.y42u.net/uwvcmp-en/), and for Japanese coordinate conversion [UwGCnv](https://tech.y42u.net/uwgcnv/) (Japanese page; [the Uw series](https://tech.y42u.net/)).
 
@@ -239,10 +239,10 @@ the GUI (search, hit list, file list and tabs, highlighter, keys) is covered in 
 |---|---|
 | **Search in the CLI only** | **`uvf`** — on par with ripgrep |
 | **Search many files, compressed logs and files in different encodings together** | **`uvf '*.log' word`** (7 compressed formats plus docx, xlsx and pdf; UTF-8, Shift-JIS, EUC-JP and UTF-16 are detected automatically) |
-| **Search zip and pbf (OSM)** | the advanced version, **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** |
+| **Search zip and pbf (OSM)** | the advanced version, **[UwVGrep](https://tech-en.y42u.net/uwvgrep/)** |
 | **Search in the CLI and read the hits in the GUI** | **`uvf … -open`** — **the shortest path** |
 | **Open a file in the GUI and look around** | **UwView GUI** — scroll to the end the moment it opens |
-| **Keep coming back to the same file or logs** | the advanced version, **[UwVGrep](https://tech.y42u.net/uwvgrep-en/)** |
+| **Keep coming back to the same file or logs** | the advanced version, **[UwVGrep](https://tech-en.y42u.net/uwvgrep/)** |
 | **Edit** a huge file | **UwVGrep + Edit Upgrade** |
 | Up to ~3 GB, no install | **[Browser edition](https://amru195704.github.io/UwView/)** |
 
@@ -303,7 +303,7 @@ If it earns its place in your work, you can support it through [GitHub Sponsors]
 **What helps more than money**: telling us when it did not work (which file, what went wrong), and **numbers from your
 own huge files** — **measurements where we lose are especially welcome** → [Issues](https://github.com/amru195704/UwView/issues)
 
-Development is funded mainly by sales of the products with add-on features ([UwVGrep](https://tech.y42u.net/uwvgrep-en/), [UwVCmp](https://tech.y42u.net/uwvcmp-en/), [UwGCnv](https://tech.y42u.net/uwgcnv/), Japanese page). **Buying one is the most direct support there is.**
+Development is funded mainly by sales of the products with add-on features ([UwVGrep](https://tech-en.y42u.net/uwvgrep/), [UwVCmp](https://tech.y42u.net/uwvcmp-en/), [UwGCnv](https://tech.y42u.net/uwgcnv/), Japanese page). **Buying one is the most direct support there is.**
 
 ## License
 

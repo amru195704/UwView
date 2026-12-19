@@ -685,6 +685,16 @@ public class UvfCliTests : IDisposable
     }
 
     [Fact]
+    public void 使い方の最後に詳しい使い方の案内がある()   // 指示-20261219-14
+    {
+        Assert.EndsWith("詳しい使い方: https://uvp.y42u.net/uvf-manuaru/", UvfCli.Usage(true).TrimEnd());
+        Assert.EndsWith("More: https://uvp.y42u.net/en/uvf-manuaru-en/", UvfCli.Usage(false).TrimEnd());
+        Assert.EndsWith("詳しい使い方: https://tech.y42u.net/uwvgrep-screens/#cli", UvfCli.Usage(true, "uvg").TrimEnd());
+        Assert.EndsWith("More: https://tech.y42u.net/uwvgrep-screens/#cli", UvfCli.Usage(false, "uvg").TrimEnd());
+        Assert.DoesNotContain("@MANUAL@", UvfCli.Usage(true) + UvfCli.Usage(false));
+    }
+
+    [Fact]
     public async Task 版数の後ろにビルド番号を出す()
     {
         using var stdout = new MemoryStream();

@@ -210,6 +210,8 @@ public static class UvfCli
             uvf --help files / --help regex   ファイルの指定・正規表現の詳しい説明
 
           出力は「行番号<TAB>本文」。終了コード: 0=見つかった 1=見つからない 2=エラー
+
+          詳しい使い方: @MANUAL@
           """
         : """
           Usage (only these two forms):
@@ -266,7 +268,18 @@ public static class UvfCli
             uvf --help files / --help regex   details on specifying files / regular expressions
 
           Output is "line<TAB>text". Exit codes: 0=found 1=not found 2=error
-          """).Replace("uvf ", tool + " ");
+
+          More: @MANUAL@
+          """).Replace("uvf ", tool + " ").Replace("@MANUAL@", ManualUrl(ja, tool));
+
+    /// <summary>
+    /// --help の最後の「詳しい使い方」の行き先（指示-20261219-14。公開しているページだけ）。
+    /// uvf は Uw情報サイトの uvf コマンド操作マニュアル（英語のページもある）、uvg は y4u技術実験室の UwVGrep の画面説明の CLI の節（日本語だけ）。
+    /// uvg --help そのものは UwViewPro の CliCommandLine の文で、ここは uvg が検索を uvf の処理に任せて誤りの案内を出すときに使う。
+    /// </summary>
+    public static string ManualUrl(bool ja, string tool) => tool == "uvg"
+        ? "https://tech.y42u.net/uwvgrep-screens/#cli"
+        : ja ? "https://uvp.y42u.net/uvf-manuaru/" : "https://uvp.y42u.net/en/uvf-manuaru-en/";
 
     public static (UvfInvocation? Invocation, string? ErrorJa, string? ErrorEn) Parse(IReadOnlyList<string> argv)
     {
