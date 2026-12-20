@@ -80,6 +80,10 @@ public static class RawGrep
         LineSink sink, CancellationToken ct = default, IndexMarks? index = null,
         LongLine.Observer? observer = null, PreparedSearch? prepared = null)
     {
+        // UTF-16 は改行を 1 バイトでは数えられない（索引・受け取り係のある呼び出しは、呼び手が先に断っている）
+        if (Utf16Grep.Applies(encoding) && index is null && observer is null)
+            return await Utf16Grep.RunAsync(src, bomLength, encoding, prepared ?? PreparedSearch.Create(options), invert, sink, ct);
+
         // 判定の道具立て（探し方は SearchService と同じところで決める）
         var plan = (prepared ?? PreparedSearch.Create(options)).For(encoding);
         bool literal = plan.IsLiteral;
