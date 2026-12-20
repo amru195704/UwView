@@ -6,6 +6,12 @@ public interface ICompressedReader
     /// <summary>いま読めるか。読めないときは、開く前の判定（<see cref="CompressedInput.Probe"/>）が断る。</summary>
     bool IsAvailable { get; }
 
+    /// <summary>
+    /// 中身が書庫（tar）か。<see cref="IsAvailable"/> より先に聞く（どのみち読めない物を「この機能があれば読める」と案内しないため）。
+    /// 見分けられなければ false。
+    /// </summary>
+    bool LooksTar(string path, CompressedKind kind) => false;
+
     /// <summary>展開しながら読むストリーム（前方専用。閉じると <paramref name="compressed"/> も閉じる）。</summary>
     /// <param name="path">文言用の名前。</param>
     /// <param name="threads">展開に使うスレッド数。</param>
