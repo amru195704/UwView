@@ -2,31 +2,32 @@
 
 *日本語 ｜ [English](README.en.md)*
 
-> **【お知らせ】次の大きな版（3.0）で、UwView・UwDiff から一部の機能を外します**（2026 年 12 月 17 日）
+> **【お知らせ】3.1.0 で、UwView・UwDiff から一部の機能を外しました**（2026 年 12 月 20 日）
 >
-> | 外す機能 | これから使えるアプリ |
+> | 外した機能 | これから使えるアプリ |
 > |---|---|
 > | 圧縮ファイル（gz・bz2・xz・lzma・zst・lz4・br）を開く・探す・比べる | [UwVGrep](https://tech.y42u.net/uwvgrep/)・[UwVCmp](https://tech.y42u.net/uwvcmp/) |
 > | PDF・Word・Excel の文字を開く・探す・比べる | [UwVGrep](https://tech.y42u.net/uwvgrep/)・[UwVCmp](https://tech.y42u.net/uwvcmp/) |
 > | UwDiff の差分の反映（`uvd apply` と、画面の［採った変更を反映…］） | [UwVCmp](https://tech.y42u.net/uwvcmp/) |
 >
-> - **時期**: 3.0 は 2027 年 1 月に公開します。
-> - **理由**: 形式ごとに外部の部品を使い、3 つの OS で動作を確かめる手間が大きくなったため、UwVGrep・UwVCmp にまとめます。3.0 からは、この 2 つでこれらの機能を使うのに追加機能キーが必要です（7 日間の試用があります）。
+> - **時期**: 2027 年 1 月の予定でしたが、脆弱性（CVE-2026-111497）を直すため、早めて公開しました。**3.1.0 に更新してください。**
+> - **理由**: 形式ごとに外部の部品を使い、3 つの OS で動作を確かめる手間が大きくなったため、UwVGrep・UwVCmp にまとめました。3.1.0 からは、この 2 つでこれらの機能を使うのに追加機能キーが必要です（試用があります）。読む形式が減るので、細工されたファイルの影響を受ける入り口も減ります。
 > - **変わらないこと**: 大きなテキストを開く・探す・比べる、複数ファイルの検索、フォルダの比較、CSV・TSV のキー照合は、これまでどおり**使えます**。
-> - **今の版（2.x）**: GitHub のリリースに残し、今の機能のまま使い続けられます。今後の修正は 3.0 以降に入れます。
+> - **前の版（2.x）**: GitHub のリリースに残していますが、この脆弱性は直っていません。使い続ける場合は、出どころの分からない `.br` ファイルを開かない・探さない・比べないでください。
+> - **Homebrew・Scoop・Snap**: 更新すると 3.1.0 になります。Snap は自動で更新されます。
 
 **CLI で探して、GUI で読む。巨大なログ・テキストを調べるための CLI／GUI ツールです。**
 
 **CLI（`uvf`）は ripgrep と同等の速さで探し、GUI は klogg と同等の速さで開きます。** 違うのは、その2つが**1回でつながる**ことです。`uvf ファイル '語' -open` と打てば、探し終えた瞬間に GUI が開き、ヒットした行が並びます。**GUI はもう一度探しません。**
 
 📥 **[ダウンロード](https://tech.y42u.net/download/#uwview)**（[GitHub Releases](https://github.com/amru195704/UwView/releases/latest) にも同じ物） ・ 🌐 **[公式サイト](https://uvp.y42u.net/)** ・ 🧪 **[ブラウザで試す](https://amru195704.github.io/UwView/)** ・ 👤 **[作者の GitHub](https://github.com/amru195704)**  
-📖 **[uvf コマンド操作マニュアル](2-doc/uvf_コマンド操作マニュアル.md)** ・ 🖥 **[GUI の操作マニュアル](2-doc/UwView_操作マニュアル.md)**（[PDF](2-doc/UwView_操作マニュアル.pdf)） ・ 🧾 **[v2.0.0 リリースノート](https://github.com/amru195704/UwView/releases/tag/v2.0.0)**  
+📖 **[uvf コマンド操作マニュアル](2-doc/uvf_コマンド操作マニュアル.md)** ・ 🖥 **[GUI の操作マニュアル](2-doc/UwView_操作マニュアル.md)**（[PDF](2-doc/UwView_操作マニュアル.pdf)） ・ 🧾 **[v3.1.0 リリースノート](https://github.com/amru195704/UwView/releases/tag/v3.1.0)**  
 ▶ **[動画で見る（YouTube・日本語）](https://www.youtube.com/playlist?list=PLVa-Z1XEnkKs)** ・ [English](https://www.youtube.com/playlist?list=PLBJs4svTLd_w) ・ [チャンネル @uwviewapp](https://www.youtube.com/@uwviewapp)
 
-> **最新版は v2.0.x「Fixed Star」。** UTF-32・UTF-16 の見分けの直しなどを入れ、画面の下に支援の案内の帯（閉じなくても作業でき、設定で止められます）が加わりました（[リリースノート](https://github.com/amru195704/UwView/releases/tag/v2.0.0)）。
-> v1.9.0 から、UwView でも **Word・Excel・PDF の中の文字を探せる**ようになり、ダークテーマ・フォント・キーの割り当て（vi・less 風）、結果一覧へのブックマーク、ファイル指定の波かっこ `{a,b}` が入りました（[リリースノート](https://github.com/amru195704/UwView/releases/tag/v1.9.0)）。
-> 前の版 v1.8.1.9「Finder Scope」で、画面に「コマンドライン」が入り、`uvf` と同じ書き方で画面から検索できるようになりました。
-> 複数のファイルを、ワイルドカード1つでまとめて探せます。平文と **7 種類の圧縮ファイル**（gz・bz2・xz・lzma・zst・lz4・br）を混ぜても1回で済み、外部のコマンドは要りません。
+> **最新版は v3.1.0 です。** `uvf` に、件数（`-c`）・ファイル名だけ（`-l`）・単語（`-w`）・上限（`-m`）と、標準入力からの検索（`-`）が入りました。画面では、末尾追従の間に検索結果も増え、長い 1 行を折り返して全部読めます（[リリースノート](https://github.com/amru195704/UwView/releases/tag/v3.1.0)）。
+> 読むのはテキストだけです。圧縮したログは、展開して渡すと探せます（例 `gzip -dc app.log.gz | uvf - ERROR`）。
+> 画面の「コマンドライン」で、`uvf` と同じ書き方のまま画面から検索できます。
+> 複数のファイルを、ワイルドカード1つでまとめて探せます。
 > v1.7.3.6.9 では、キャッシュに載ったファイルの2回目の検索が ripgrep 以上になりました。mac・Windows・Linux の3つの OS で確かめています（[3つの OS の結果](#3つの-os-で測った結果)）。
 
 ---
@@ -35,8 +36,6 @@
 
 | こんなとき | 相手 | **UwView** |
 |---|---|---|
-| **圧縮したログを探す**（7 形式・979MB） | ugrep・ripgrep と**同等**／標準の grep（zgrep など）より **最大 2.73 倍速い** | **`uvf` が 7 形式すべてで最短** |
-| **gz を 12 本・約 60GB 分まとめて探す** | zgrep 89.35 秒 | **`uvf` 17.60 秒（zgrep より 5.08 倍速い）** |
 | **50GB を探して、ヒットした場所を GUI で読む** | klogg（開く＋検索）108.1 秒 | **`uvf … -open` 50.76 秒（klogg より 2.13 倍速い）** |
 | **258GB・45 億行を探して GUI へ** | klogg は開き終わるだけで 258 秒 | **`uvf … -open` 261.37 秒**で、探し終えて一覧まで出る |
 
@@ -45,7 +44,6 @@
 **先に負けを書きます。**
 
 - **小さなファイルが大量にある場所では、ripgrep の方が少し速い**です（Linux カーネルのソース 8.6 万本・5 種類の検索の合計で `uvf` は ripgrep の 1/1.20。1.5 倍未満なので同等の範囲です）。
-- **Windows では、圧縮ファイルの一部の形式で ripgrep の方が速い**結果でした（xz・zst・lz4 で 1/1.5〜1/2.1。mac・Linux では同等以上）。原因は調べている途中です。
 
 > 1.5 倍未満の差は「同等」と書き、差とは呼びません。秒数は 1 台の Mac の値です（条件は[ページの最後](#数字の条件)）。**環境をまたいで秒数を比べないでください。**
 
@@ -53,38 +51,12 @@
 
 ## CLI：ripgrep・grep 系と比べる
 
-### 圧縮したログを、そのまま探す（7 形式）
-
-同じ 979MB のテキストを 7 形式で圧縮し、「東京」を探しました（hot・秒）。**出力の行数と中身は、すべての道具で `uvf` と一致**しています。
-
-| 形式 | 標準の grep（秒） | ugrep 7.8.5（秒） | ripgrep 15.2.0（秒） | **`uvf`**（秒） |
-|---|---:|---:|---:|---:|
-| gz | 0.90（zgrep） | 0.45 | 0.43 | **0.33** |
-| bz2 | 8.03（bzgrep） | 7.62 | 7.89 | **7.43** |
-| xz | 4.01（xzgrep） | 3.64 | 4.21 | **3.37** |
-| lzma | 3.21（xzgrep） | 2.83 | 3.40 | **2.57** |
-| zst | 0.63（zstdgrep） | 0.65 | 0.54 | **0.50** |
-| lz4 | 0.65（lz4 -dc｜grep） | 0.33 | 0.31 | **0.28** |
-| br | 1.33（brotli -dc｜grep） | 0.91 | 0.87 | **0.74** |
-
-- **1回だけ探すなら `uvf` が 7 形式すべてで最短**です。ただし ugrep・ripgrep との差は 1.03〜1.36 倍で、**同等**です。
-- **標準の grep には差がつきます**：gz で **2.73 倍**、lz4 で **2.32 倍**、br で **1.80 倍**（bz2・xz・lzma・zst は同等）。
-- `uvf` は**外部のコマンドを呼びません**。`rg -z` は形式ごとに gzip・xz などを呼ぶので、そのコマンドが無い環境では黙って飛ばします。
-- ag（The Silver Searcher）は、4 形式を展開できず、展開後 2GB を超えるファイルで落ちたため、比べる相手から外しました。
-
 ### 複数のファイルを、まとめて探す
-
-| hot | zgrep（秒） | ugrep（秒） | ripgrep（秒） | **`uvf`**（秒） |
-|---|---:|---:|---:|---:|
-| gz 5 本（展開後 約 7.4GB） | 9.43 | 2.56 | 1.34 | **1.04** |
-| gz 7 本＋平文 5 本＝12 本（展開後 約 60GB） | 89.35 | 25.38 | 24.62 | **17.60** |
-
-- 12 本で、`uvf` は **zgrep の 5.08 倍**。ugrep・ripgrep とは同等（1.44 倍・1.40 倍）です。キャッシュを捨てた cold でも、`uvf` 21.35 秒・ugrep 26.85 秒と同等でした。
 
 ```bash
 uvf '*.log' ERROR                    # 今のフォルダーの .log をまとめて
 uvf '**/*.log' ERROR -open           # サブフォルダーも含めて探し、結果を GUI へ
-uvf 'app.log,app.log.*.gz' ERROR     # 平文と圧縮を混ぜて、1回で
+uvf 'app.log,app.log.1' ERROR -c     # ファイルごとの件数だけ
 ```
 
 外すファイルは **ripgrep と同じ規則**です（`.ignore`・`.gitignore`・隠しファイル。外したくないときは `--no-ignore`）。
@@ -146,10 +118,9 @@ Windows・Linux でも同じテスト一式を流し、**正常に動くこと**
 |---|---|---|---|
 | 機械 | Apple M4・10 コア・32GB | x64・8 論理コア・16GB | aarch64・**2 論理コア**・7GB |
 | `uvf` 大きい1本・7 つの検索（3GB／10GB／50GB） | 1.00／1.16／1.13 | 1.48／1.90／**2.47** | 1.31／1.13／1.33 |
-| `uvf` 複数ファイル（平文 5 本／gz 7 本／混在 12 本） | 1.02／1.31／1.29 | 1.86／1.54／1.58 | 2.22／1.67／1.67 |
+| `uvf` 複数ファイル（平文 5 本） | 1.02 | 1.86 | 2.22 |
 
-- **Windows と Linux では、mac より差が大きく出ます。** Windows は ripgrep の1回目が遅く、Linux（2 コア）は `rg -z` が外部の展開コマンドを呼ぶ分が効きます。
-- **弱いところ**：Windows の `uvf` は、圧縮の xz・zst・lz4 で ripgrep より 1.5〜2.1 倍遅い結果でした。
+- **Windows と Linux では、mac より差が大きく出ます。** Windows では ripgrep の1回目が遅いためです。
 - Windows・Linux は 1.7.3.6.8 で測りました（1.7.3.6.9 との違いは、小さなファイルが大量にある場所の検索だけです）。
 
 > **Windows で `rg` を使っている方へ:** 50GB では `--no-mmap` を付けると **2.89 倍**速くなります → **[検証記事](https://uvp.y42u.net/blog/uvp-rg-no-mmap-50gb/)**
@@ -225,7 +196,7 @@ Homebrew と Scoop は、どちらも公式の GitHub Releases から取得し�
 
 ```bash
 uvf japan-latest.osm '東京' -open    # 探して、そのまま GUI で読む
-uvf app.log.zst ERROR                # 圧縮ファイルは展開しながら探す（7 形式）
+gzip -dc app.log.gz | uvf - ERROR    # 圧縮したログは、展開して渡す
 uvf '**/*.log' ERROR --files         # 探さずに、対象になるファイルだけを出す
 ```
 
@@ -241,8 +212,8 @@ GUI の使い方（検索・結果一覧・ファイル一覧とタブ・ハイ�
 | やりたいこと | 使うもの |
 |---|---|
 | **CLI で探すだけ** | **`uvf`** — ripgrep と同等 |
-| **複数のファイル・圧縮したログ・いろいろな文字コードのファイルをまとめて探す** | **`uvf '*.log' 語`**（圧縮 7 形式・docx・xlsx・pdf。文字コードは UTF-8・Shift-JIS・EUC-JP・UTF-16 を自動で見分ける） |
-| **zip・pbf（OSM）を探す** | 高機能版の **[UwVGrep](https://tech.y42u.net/uwvgrep/)** |
+| **複数のファイル・いろいろな文字コードのファイルをまとめて探す** | **`uvf '*.log' 語`**（文字コードは UTF-8・Shift-JIS・EUC-JP・UTF-16 を自動で見分ける） |
+| **圧縮ファイル・Word・Excel・PDF・pbf（OSM）を探す** | 高機能版の **[UwVGrep](https://tech.y42u.net/uwvgrep/)** |
 | **CLI で探して、ヒットした場所を GUI で読む** | **`uvf … -open`** — **いちばん短い道** |
 | **GUI で開いて眺める** | **UwView の GUI** — 開いた瞬間から末尾までスクロールできる |
 | **同じファイル・同じログに何度も戻る** | 高機能版の **[UwVGrep](https://tech.y42u.net/uwvgrep/)** |
@@ -255,9 +226,8 @@ GUI の使い方（検索・結果一覧・ファイル一覧とタブ・ハイ�
 
 ## 主な機能
 
-**CLI（`uvf`）**：`-i`・`-E`・`-v`・終了コード 0／1／2（ヒットあり／なし／エラー。grep と同じ）・`-open`・`--json`・`--files`・`--tune`／
-**複数ファイルをまとめて検索**（ワイルドカード・`**`・カンマ区切り・`.ignore`／`.gitignore` は ripgrep と同じ規則）／
-**圧縮ファイル 7 形式をそのまま検索**（gz・bz2・xz・lzma・zst・lz4・br。外部コマンド不要・平文と混ぜても1回）
+**CLI（`uvf`）**：`-i`・`-E`・`-v`・`-c`・`-l`・`-w`・`-m`・標準入力（`-`）・終了コード 0／1／2（ヒットあり／なし／エラー。grep と同じ）・`-open`・`--json`・`--files`・`--tune`／
+**複数ファイルをまとめて検索**（ワイルドカード・`**`・カンマ区切り・`.ignore`／`.gitignore` は ripgrep と同じ規則）
 
 **GUI**：**実測最大 258.68GB・45 億行**／開いた瞬間から末尾までスクロール／検索結果一覧（元の行番号つき・ジャンプ・前後の文脈・保存）／
 複数ファイルの結果を読む（ファイル一覧・最大 8 タブ）／複数キーワードの色分け（32 色・プリセット 7 種・`.uwvhl`）／ミニマップ／
@@ -265,17 +235,15 @@ GUI の使い方（検索・結果一覧・ファイル一覧とタブ・ハイ�
 
 **動作環境**: .NET 10 ／ Avalonia UI 12.x ／ Windows・macOS・Linux。Linux は glibc 2.34 以上（Ubuntu 22.04・Debian 12・RHEL 9 系以降）で動きます。v2.0.0 の `uvf`（コマンド）は glibc 2.38 以上が必要でしたが、v2.0.1 で直しました。
 
-**既知の制限**：圧縮ファイルの中に **1 行が 64MiB を超える行**があり、その行が検索に一致すると、検索が止まることがあります（ファイルは壊れていません）。速度を優先するため対応の予定はありません。該当するファイルは展開してから開いてください。
-
 ---
 
 ## もっと詳しく
 
 | | |
 |---|---|
-| 📖 **uvf コマンド操作マニュアル** | [2-doc/uvf_コマンド操作マニュアル.md](2-doc/uvf_コマンド操作マニュアル.md)（書き方・オプション・圧縮・正規表現・終了コード・ripgrep との対応表・性能） |
+| 📖 **uvf コマンド操作マニュアル** | [2-doc/uvf_コマンド操作マニュアル.md](2-doc/uvf_コマンド操作マニュアル.md)（書き方・オプション・正規表現・終了コード・ripgrep との対応表・性能） |
 | 🖥 **GUI の操作マニュアル** | [2-doc/UwView_操作マニュアル.md](2-doc/UwView_操作マニュアル.md) ・ [PDF](2-doc/UwView_操作マニュアル.pdf)（GUI の構成・検索・結果一覧・ファイル一覧とタブ・ハイライタ・キー操作） |
-| 🧾 **リリースノート** | [v2.0.5](https://github.com/amru195704/UwView/releases/tag/v2.0.5)（前の版 [v2.0.4](https://github.com/amru195704/UwView/releases/tag/v2.0.4)・[v2.0.3](https://github.com/amru195704/UwView/releases/tag/v2.0.3)・[v2.0.2](https://github.com/amru195704/UwView/releases/tag/v2.0.2)・[v2.0.1](https://github.com/amru195704/UwView/releases/tag/v2.0.1)・[v2.0.0](https://github.com/amru195704/UwView/releases/tag/v2.0.0)・[v1.9.1](https://github.com/amru195704/UwView/releases/tag/v1.9.1)・[v1.9.0](https://github.com/amru195704/UwView/releases/tag/v1.9.0)・[v1.8.1.9](https://github.com/amru195704/UwView/releases/tag/v1.8.1.9)・[v1.7.3.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.7)・[v1.7.3.6.9](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.9)・[v1.7.3.6.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.7)・[v1.7.3.6](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6)） |
+| 🧾 **リリースノート** | [v3.1.0](https://github.com/amru195704/UwView/releases/tag/v3.1.0)（前の版 [v2.0.5](https://github.com/amru195704/UwView/releases/tag/v2.0.5)・[v2.0.4](https://github.com/amru195704/UwView/releases/tag/v2.0.4)・[v2.0.3](https://github.com/amru195704/UwView/releases/tag/v2.0.3)・[v2.0.2](https://github.com/amru195704/UwView/releases/tag/v2.0.2)・[v2.0.1](https://github.com/amru195704/UwView/releases/tag/v2.0.1)・[v2.0.0](https://github.com/amru195704/UwView/releases/tag/v2.0.0)・[v1.9.1](https://github.com/amru195704/UwView/releases/tag/v1.9.1)・[v1.9.0](https://github.com/amru195704/UwView/releases/tag/v1.9.0)・[v1.8.1.9](https://github.com/amru195704/UwView/releases/tag/v1.8.1.9)・[v1.7.3.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.7)・[v1.7.3.6.9](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.9)・[v1.7.3.6.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.7)・[v1.7.3.6](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6)） |
 | ▶ **動画（YouTube）** | [再生リスト「UwView:日本語」](https://www.youtube.com/playlist?list=PLVa-Z1XEnkKs) ・ [English](https://www.youtube.com/playlist?list=PLBJs4svTLd_w) ・ [チャンネル @uwviewapp](https://www.youtube.com/@uwviewapp)（v1.7.3.6 の使い方 全8テーマと、まとめの1本） |
 | 📊 **実測の全データと条件** | [ベンチマーク一覧](https://uvp.y42u.net/benchmarks/)（EmEditor・klogg・010 Editor・UltraEdit・Log Viewer・grep・ripgrep・amber を 3GB〜250GB で実測。**負けている数字もそのまま載せています**） |
 | 📖 **klogg と正直に比べ直した話** | [記事](https://uvp.y42u.net/blog/uvp-klogg-open-lose-flow-win/) |
@@ -291,7 +259,7 @@ GUI の使い方（検索・結果一覧・ファイル一覧とタブ・ハイ�
 - **機械**：MacBook Air（Apple M4・10 コア・メモリ 32GB）・外付け USB SSD。データは OpenStreetMap（日本）の XML、語は「東京」。**秒数は環境によって変わります。環境をまたいで秒数を比べないでください。**
 - **CLI・1本の大きなファイル・小さなファイルが大量にある場所**：`uvf` 1.7.3.6.9・ripgrep 15.2.0・2026-10-04。cold＝キャッシュを捨てた直後（`sudo purge`＋10 秒待ち）、hot＝続けて2回目。
 - **3つの OS**：mac は上と同じ。Windows（x64・8 論理コア・15.6GB）と Linux（aarch64・2 論理コア・7.0GB）は `uvf` 1.7.3.6.8・ripgrep 15.2.0（Linux は 15.1.0）・2026-10-03。Windows の `uvf` はスレッドが設定で 4 本でした。
-- **CLI・圧縮 7 形式と複数ファイル**：`uvf` 1.7.3.4（検索の処理は v1.7.3.6 と同じ）・ugrep 7.8.5・ripgrep 15.2.0・macOS 標準の zgrep／bzgrep／xzgrep／zstdgrep・2026-09-28。**hot**（各 2 回の速い方）。12 本の cold だけは別計測。すべての測定で、出力の行数と中身を突き合わせています。平文 5 本の比較だけは `uvf` 1.7.2.7（cold＋hot）。
+- **CLI・複数ファイル（平文 5 本）**： `uvf` 1.7.2.7（cold＋hot）。
 - **GUI と klogg**：最新の比較は v1.6.6・klogg 24.11.0・2026-09-20・cold。258GB は v1.6.6・2026-09-21。
 - 1.5 倍未満の差は「同等」と書いています。
 

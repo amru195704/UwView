@@ -2,31 +2,32 @@
 
 *[日本語](README.md) ｜ English*
 
-> **Notice: some features will be removed from UwView and UwDiff in the next major version (3.0)** (December 17, 2026)
+> **Notice: some features have been removed from UwView and UwDiff in 3.1.0** (December 20, 2026)
 >
-> | Feature being removed | Where to find it |
+> | Removed feature | Where to find it |
 > |---|---|
 > | Opening, searching and comparing compressed files (gz, bz2, xz, lzma, zst, lz4, br) | [UwVGrep](https://tech-en.y42u.net/uwvgrep/), [UwVCmp](https://tech-en.y42u.net/uwvcmp/) |
 > | Opening, searching and comparing text in PDF, Word and Excel files | [UwVGrep](https://tech-en.y42u.net/uwvgrep/), [UwVCmp](https://tech-en.y42u.net/uwvcmp/) |
 > | Applying differences in UwDiff (`uvd apply`, and applying accepted changes in the app) | [UwVCmp](https://tech-en.y42u.net/uwvcmp/) |
 >
-> - **When**: 3.0 will be released in January 2027.
-> - **Why**: each format relies on third-party components and has to be checked on three operating systems. That has become a lot of work, so we are bringing it together in UwVGrep and UwVCmp. From 3.0, these features will require a license there (a 7-day trial is available).
+> - **When**: this was planned for January 2027. We released it early to fix a vulnerability (CVE-2026-111497). **Please update to 3.1.0.**
+> - **Why**: each format relied on third-party components and had to be checked on three operating systems. That had become a lot of work, so we have brought it together in UwVGrep and UwVCmp. From 3.1.0, these features require an add-on license key there (a trial is available). Reading fewer formats also leaves fewer ways for a crafted file to affect the app.
 > - **What stays**: opening, searching and comparing large text files, multi-file search, folder comparison and key-based CSV/TSV comparison **still work** as before.
-> - **Current version (2.x)**: the releases stay on GitHub and keep all their current features. Future fixes will go into 3.0 and later.
+> - **Previous versions (2.x)**: the releases stay on GitHub but do not have this fix. If you keep using one, do not open, search or compare `.br` files from sources you do not know.
+> - **Homebrew, Scoop and Snap**: updating gives you 3.1.0. The Snap updates automatically.
 
 **Search in the CLI, read in the GUI. A CLI/GUI tool for investigating huge logs and text files.**
 
 **The CLI (`uvf`) searches as fast as ripgrep, and the GUI opens files as fast as klogg.** The difference is that the two **connect in a single pass**. Type `uvf file 'word' -open` and the GUI opens the moment the search ends, with the hits already listed. **The GUI does not search again.**
 
 📥 **[Download](https://uvp.y42u.net/en/uw-downloads-en/#uwview)** (same files on [GitHub Releases](https://github.com/amru195704/UwView/releases/latest)) · 🌐 **[Official site](https://uvp.y42u.net/en/)** · 🧪 **[Try it in your browser](https://amru195704.github.io/UwView/)** · 👤 **[Author on GitHub](https://github.com/amru195704)**  
-📖 **[uvf command manual](2-doc/uvf_コマンド操作マニュアル.md)** · 🖥 **[GUI manual](2-doc/UwView_操作マニュアル.md)** ([PDF](2-doc/UwView_操作マニュアル.pdf)) — both in Japanese · 🧾 **[v2.0.0 release notes](https://github.com/amru195704/UwView/releases/tag/v2.0.0)**  
+📖 **[uvf command manual](2-doc/uvf_コマンド操作マニュアル.md)** · 🖥 **[GUI manual](2-doc/UwView_操作マニュアル.md)** ([PDF](2-doc/UwView_操作マニュアル.pdf)) — both in Japanese · 🧾 **[v3.1.0 release notes](https://github.com/amru195704/UwView/releases/tag/v3.1.0)**  
 ▶ **[Watch on YouTube (English)](https://www.youtube.com/playlist?list=PLBJs4svTLd_w)** · [Japanese](https://www.youtube.com/playlist?list=PLVa-Z1XEnkKs) · [Channel @uwviewapp](https://www.youtube.com/@uwviewapp)
 
-> **The latest release is v2.0.x "Fixed Star".** It fixes how UTF-32 and UTF-16 files are told apart, among other fixes, and adds a support message bar at the bottom of the window (not modal; you can turn it off in Settings) ([release notes](https://github.com/amru195704/UwView/releases/tag/v2.0.0)).
-> Since v1.9.0, UwView can **search the text inside Word, Excel and PDF files**, and adds a dark theme, fonts, key bindings (vi/less preset), bookmarks in the result list and brace patterns `{a,b}` ([release notes](https://github.com/amru195704/UwView/releases/tag/v1.9.0)).
-> The previous release, v1.8.1.9 "Finder Scope", added the Command Line: search from the window with the same arguments as `uvf`.
-> Search many files with a single wildcard. Mix plain text with **seven compressed formats** (gz, bz2, xz, lzma, zst, lz4, br) in one run — no external commands needed.
+> **The latest release is v3.1.0.** `uvf` gains counts (`-c`), file names only (`-l`), whole words (`-w`), a limit (`-m`) and searching standard input (`-`). In the window, search results grow while you follow the end of a file, and a long line can be read in full, wrapped ([release notes](https://github.com/amru195704/UwView/releases/tag/v3.1.0)).
+> UwView reads text only. To search a compressed log, decompress it and pipe it in (for example `gzip -dc app.log.gz | uvf - ERROR`).
+> The Command Line in the window lets you search with the same arguments as `uvf`.
+> Search many files with a single wildcard.
 > In v1.7.3.6.9 the second search of a cached file is at or above ripgrep, confirmed on macOS, Windows and Linux ([results on three systems](#results-on-three-operating-systems)).
 
 ---
@@ -35,8 +36,6 @@
 
 | When you want to… | The others | **UwView** |
 |---|---|---|
-| **Search a compressed log** (7 formats, 979 MB) | **On par** with ugrep and ripgrep; **up to 2.73× faster** than the standard grep tools (zgrep etc.) | **`uvf` comes out ahead in all 7 formats** |
-| **Search 12 gz/plain files, ~60 GB uncompressed** | zgrep 89.35 s | **`uvf` 17.60 s (5.08× faster than zgrep)** |
 | **Search 50 GB and read the hits in the GUI** | klogg (open + search) 108.1 s | **`uvf … -open` 50.76 s (2.13× faster than klogg)** |
 | **Search 258 GB / 4.5 billion lines and hand the hits to the GUI** | klogg needs 258 s just to finish opening | **`uvf … -open` 261.37 s**, search done and hit list shown |
 
@@ -45,7 +44,6 @@
 **Where we lose, first.**
 
 - **On many small files, ripgrep is slightly faster** (Linux kernel source, 86,000 files, five searches combined: `uvf` at 1/1.20 of ripgrep — under 1.5×, so on par).
-- **On Windows, ripgrep was faster for some compressed formats** (xz, zst and lz4 at 1/1.5–1/2.1; on par or better on macOS and Linux). We are still looking into why.
 
 > A difference under 1.5× is written as "on par", never as a win. Timings are from one Mac (conditions at the [end of this page](#where-the-numbers-come-from)). **Do not compare seconds across machines.**
 
@@ -53,38 +51,12 @@
 
 ## CLI: against ripgrep and the grep family
 
-### Search compressed logs as they are (7 formats)
-
-The same 979 MB text, compressed in seven formats, searched for 東京 (hot, seconds). **Every tool's output matched `uvf` in line count and content.**
-
-| Format | Standard grep (s) | ugrep 7.8.5 (s) | ripgrep 15.2.0 (s) | **`uvf`** (s) |
-|---|---:|---:|---:|---:|
-| gz | 0.90 (zgrep) | 0.45 | 0.43 | **0.33** |
-| bz2 | 8.03 (bzgrep) | 7.62 | 7.89 | **7.43** |
-| xz | 4.01 (xzgrep) | 3.64 | 4.21 | **3.37** |
-| lzma | 3.21 (xzgrep) | 2.83 | 3.40 | **2.57** |
-| zst | 0.63 (zstdgrep) | 0.65 | 0.54 | **0.50** |
-| lz4 | 0.65 (lz4 -dc \| grep) | 0.33 | 0.31 | **0.28** |
-| br | 1.33 (brotli -dc \| grep) | 0.91 | 0.87 | **0.74** |
-
-- **For a one-off search, `uvf` comes out ahead in all seven formats.** Against ugrep and ripgrep, though, the gap is 1.03–1.36× — **on par**.
-- **Against the standard grep tools there is a real gap**: **2.73×** on gz, **2.32×** on lz4, **1.80×** on br (bz2, xz, lzma and zst are on par).
-- `uvf` **calls no external commands**. `rg -z` calls gzip, xz and so on for each format and silently skips the file when the command is missing.
-- ag (The Silver Searcher) could not decompress four of the formats and crashed on files over 2 GB uncompressed, so it was left out of the comparison.
-
 ### Search many files at once
-
-| hot | zgrep (s) | ugrep (s) | ripgrep (s) | **`uvf`** (s) |
-|---|---:|---:|---:|---:|
-| 5 gz files (~7.4 GB uncompressed) | 9.43 | 2.56 | 1.34 | **1.04** |
-| 7 gz + 5 plain = 12 files (~60 GB uncompressed) | 89.35 | 25.38 | 24.62 | **17.60** |
-
-- With 12 files, `uvf` is **5.08× zgrep** and on par with ugrep and ripgrep (1.44×, 1.40×). Cold (cache dropped), `uvf` 21.35 s and ugrep 26.85 s were on par too.
 
 ```bash
 uvf '*.log' ERROR                    # every .log in this folder
 uvf '**/*.log' ERROR -open           # include subfolders and send the hits to the GUI
-uvf 'app.log,app.log.*.gz' ERROR     # plain and compressed together, in one run
+uvf 'app.log,app.log.1' ERROR -c     # just the count for each file
 ```
 
 Files are skipped by **the same rules as ripgrep** (`.ignore`, `.gitignore`, hidden files; use `--no-ignore` to keep them).
@@ -147,10 +119,9 @@ The same suite was run on macOS, Windows and Linux. **All correctness tests (66 
 |---|---|---|---|
 | Machine | Apple M4, 10 cores, 32 GB | x64, 8 logical cores, 16 GB | aarch64, **2 logical cores**, 7 GB |
 | `uvf`, one large file, seven searches (3 GB / 10 GB / 50 GB) | 1.00 / 1.16 / 1.13 | 1.48 / 1.90 / **2.47** | 1.31 / 1.13 / 1.33 |
-| `uvf`, many files (5 plain / 7 gz / 12 mixed) | 1.02 / 1.31 / 1.29 | 1.86 / 1.54 / 1.58 | 2.22 / 1.67 / 1.67 |
+| `uvf`, many files (5 plain) | 1.02 | 1.86 | 2.22 |
 
-- **The gap is larger on Windows and Linux than on the Mac.** On Windows ripgrep's first run is slow; on Linux (2 cores) `rg -z` pays for calling external decompressors.
-- **Weak spots**: on Windows, `uvf` is 1.5–2.1× slower than ripgrep on compressed xz, zst and lz4.
+- **The gap is larger on Windows and Linux than on the Mac.** On Windows, ripgrep's first run is slow.
 - Windows and Linux were measured with 1.7.3.6.8 (1.7.3.6.9 only changes searching many small files).
 
 > **If you use `rg` on Windows:** on a 50 GB file, `--no-mmap` makes it **2.89×** faster → **[Article](https://uvp.y42u.net/en/blog/uvp-rg-no-mmap-50gb-en/)**
@@ -222,7 +193,7 @@ To update: `brew upgrade --cask uwview` / `scoop update uwview` / `sudo snap ref
 
 ```bash
 uvf japan-latest.osm '東京' -open    # search, then read the hits in the GUI
-uvf app.log.zst ERROR                # compressed files are searched as they decompress (7 formats)
+gzip -dc app.log.gz | uvf - ERROR    # decompress a log and pipe it in
 uvf '**/*.log' ERROR --files         # list the files that would be searched, without searching
 ```
 
@@ -238,8 +209,8 @@ the GUI (search, hit list, file list and tabs, highlighter, keys) is covered in 
 | You want to… | Use |
 |---|---|
 | **Search in the CLI only** | **`uvf`** — on par with ripgrep |
-| **Search many files, compressed logs and files in different encodings together** | **`uvf '*.log' word`** (7 compressed formats plus docx, xlsx and pdf; UTF-8, Shift-JIS, EUC-JP and UTF-16 are detected automatically) |
-| **Search zip and pbf (OSM)** | the advanced version, **[UwVGrep](https://tech-en.y42u.net/uwvgrep/)** |
+| **Search many files and files in different encodings together** | **`uvf '*.log' word`** (UTF-8, Shift-JIS, EUC-JP and UTF-16 are detected automatically) |
+| **Search compressed files, Word, Excel, PDF and pbf (OSM)** | the advanced version, **[UwVGrep](https://tech-en.y42u.net/uwvgrep/)** |
 | **Search in the CLI and read the hits in the GUI** | **`uvf … -open`** — **the shortest path** |
 | **Open a file in the GUI and look around** | **UwView GUI** — scroll to the end the moment it opens |
 | **Keep coming back to the same file or logs** | the advanced version, **[UwVGrep](https://tech-en.y42u.net/uwvgrep/)** |
@@ -252,9 +223,8 @@ the GUI (search, hit list, file list and tabs, highlighter, keys) is covered in 
 
 ## Features
 
-**CLI (`uvf`)**: `-i`, `-E`, `-v`, exit codes 0/1/2 (hit / no hit / error, as grep), `-open`, `--json`, `--files`, `--tune` /
-**search many files at once** (wildcards, `**`, comma lists; `.ignore` / `.gitignore` follow ripgrep's rules) /
-**search 7 compressed formats as they are** (gz, bz2, xz, lzma, zst, lz4, br; no external commands; mix with plain text in one run)
+**CLI (`uvf`)**: `-i`, `-E`, `-v`, `-c`, `-l`, `-w`, `-m`, standard input (`-`), exit codes 0/1/2 (hit / no hit / error, as grep), `-open`, `--json`, `--files`, `--tune` /
+**search many files at once** (wildcards, `**`, comma lists; `.ignore` / `.gitignore` follow ripgrep's rules)
 
 **GUI**: **measured up to 258.68 GB / 4.5 billion lines** / scroll to the end the moment it opens / hit list (original line numbers, jump, context, save) /
 read results from many files (file list, up to 8 tabs) / colour several keywords (32 colours, 7 presets, `.uwvhl`) / minimap /
@@ -262,17 +232,15 @@ encoding detection (UTF-8, Shift-JIS, EUC-JP, UTF-16) / live tail / tabs, bookma
 
 **Runs on**: .NET 10 / Avalonia UI 12.x / Windows, macOS, Linux. Linux needs glibc 2.34 or later (Ubuntu 22.04, Debian 12, RHEL 9 family or later). The `uvf` command in v2.0.0 needed glibc 2.38 or later; this is fixed in v2.0.1.
 
-**Known limitation**: if a compressed file contains **a single line longer than 64 MiB** and that line matches, the search may stop (the file is not damaged). We favour speed, so no fix is planned; decompress such files before opening them.
-
 ---
 
 ## More detail
 
 | | |
 |---|---|
-| 📖 **uvf command manual** (Japanese) | [2-doc/uvf_コマンド操作マニュアル.md](2-doc/uvf_コマンド操作マニュアル.md) — syntax, options, compressed files, regular expressions, exit codes, ripgrep cheat sheet, performance |
+| 📖 **uvf command manual** (Japanese) | [2-doc/uvf_コマンド操作マニュアル.md](2-doc/uvf_コマンド操作マニュアル.md) — syntax, options, regular expressions, exit codes, ripgrep cheat sheet, performance |
 | 🖥 **GUI manual** (Japanese) | [2-doc/UwView_操作マニュアル.md](2-doc/UwView_操作マニュアル.md) · [PDF](2-doc/UwView_操作マニュアル.pdf) — layout, search, hit list, file list and tabs, highlighter, keys |
-| 🧾 **Release notes** | [v2.0.5](https://github.com/amru195704/UwView/releases/tag/v2.0.5) (previous: [v2.0.4](https://github.com/amru195704/UwView/releases/tag/v2.0.4), [v2.0.3](https://github.com/amru195704/UwView/releases/tag/v2.0.3), [v2.0.2](https://github.com/amru195704/UwView/releases/tag/v2.0.2), [v2.0.1](https://github.com/amru195704/UwView/releases/tag/v2.0.1), [v2.0.0](https://github.com/amru195704/UwView/releases/tag/v2.0.0), [v1.9.1](https://github.com/amru195704/UwView/releases/tag/v1.9.1), [v1.9.0](https://github.com/amru195704/UwView/releases/tag/v1.9.0), [v1.8.1.9](https://github.com/amru195704/UwView/releases/tag/v1.8.1.9), [v1.7.3.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.7), [v1.7.3.6.9](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.9), [v1.7.3.6.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.7), [v1.7.3.6](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6)) |
+| 🧾 **Release notes** | [v3.1.0](https://github.com/amru195704/UwView/releases/tag/v3.1.0) (previous: [v2.0.5](https://github.com/amru195704/UwView/releases/tag/v2.0.5), [v2.0.4](https://github.com/amru195704/UwView/releases/tag/v2.0.4), [v2.0.3](https://github.com/amru195704/UwView/releases/tag/v2.0.3), [v2.0.2](https://github.com/amru195704/UwView/releases/tag/v2.0.2), [v2.0.1](https://github.com/amru195704/UwView/releases/tag/v2.0.1), [v2.0.0](https://github.com/amru195704/UwView/releases/tag/v2.0.0), [v1.9.1](https://github.com/amru195704/UwView/releases/tag/v1.9.1), [v1.9.0](https://github.com/amru195704/UwView/releases/tag/v1.9.0), [v1.8.1.9](https://github.com/amru195704/UwView/releases/tag/v1.8.1.9), [v1.7.3.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.7), [v1.7.3.6.9](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.9), [v1.7.3.6.7](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6.7), [v1.7.3.6](https://github.com/amru195704/UwView/releases/tag/v1.7.3.6)) |
 | ▶ **Videos (YouTube)** | [Playlist "UwView\|English"](https://www.youtube.com/playlist?list=PLBJs4svTLd_w) · [Japanese](https://www.youtube.com/playlist?list=PLVa-Z1XEnkKs) · [Channel @uwviewapp](https://www.youtube.com/@uwviewapp) — how to use v1.7.3.6 in 8 topics, plus an overview video |
 | 📊 **All measurements and conditions** | [Benchmarks](https://uvp.y42u.net/en/benchmarks-en/) (EmEditor, klogg, 010 Editor, UltraEdit, Log Viewer, grep, ripgrep, amber, from 3 GB to 250 GB. **The numbers where we lose are published as they are.**) |
 | 📖 **An honest re-measurement against klogg** | [Article](https://uvp.y42u.net/en/blog/uvp-klogg-open-lose-flow-win-en/) |
@@ -288,7 +256,7 @@ encoding detection (UTF-8, Shift-JIS, EUC-JP, UTF-16) / live tail / tabs, bookma
 - **Machine**: MacBook Air (Apple M4, 10 cores, 32 GB memory), external USB SSD. Data: OpenStreetMap (Japan) XML; search word 東京. **Timings vary by machine. Do not compare seconds across machines.**
 - **CLI, one large file and many small files**: `uvf` 1.7.3.6.9, ripgrep 15.2.0, 2026-10-04. Cold = right after dropping the cache (`sudo purge` + 10 s wait); hot = the second run straight after.
 - **Three systems**: the Mac as above. Windows (x64, 8 logical cores, 15.6 GB) and Linux (aarch64, 2 logical cores, 7.0 GB): `uvf` 1.7.3.6.8, ripgrep 15.2.0 (15.1.0 on Linux), 2026-10-03. On Windows `uvf` was set to 4 threads.
-- **CLI, 7 compressed formats and many files**: `uvf` 1.7.3.4 (search code identical to v1.7.3.6), ugrep 7.8.5, ripgrep 15.2.0, macOS's standard zgrep / bzgrep / xzgrep / zstdgrep, 2026-09-28. **Hot** (faster of two runs each); only the 12-file cold figures were measured separately. Every run's output was checked for line count and content. The 5-plain-file comparison alone is `uvf` 1.7.2.7 (cold + hot).
+- **CLI, many files (5 plain files)**: `uvf` 1.7.2.7 (cold + hot).
 - **GUI vs klogg**: the latest comparison is v1.6.6, klogg 24.11.0, 2026-09-20, cold. 258 GB: v1.6.6, 2026-09-21.
 - A difference under 1.5× is written as "on par".
 
