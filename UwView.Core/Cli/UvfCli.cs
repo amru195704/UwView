@@ -67,6 +67,12 @@ public sealed class UvfEnvironment
     /// <summary>標準入力を開く（<c>uvf - 語</c>。null なら標準入力の無い所＝画面の［コマンドライン…］から走らせた）。</summary>
     public Func<Stream>? StdIn { get; init; }
 
+    /// <summary>
+    /// 標準入力を探すときの標準出力（<see cref="PipeOutput.OpenStandardOutput"/>。受け手が先に終わったら検索も終える）。
+    /// null か、null を返すなら <see cref="StdOut"/> を使う。
+    /// </summary>
+    public Func<Stream?>? StdinOutput { get; init; }
+
     /// <summary>GUI を起動する（ファイル・検索パターンはどちらも省略可）。起動できなければ false。</summary>
     public Func<string?, string?, bool>? LaunchGui { get; init; }
 
@@ -1276,7 +1282,19 @@ public static class UvfCli
                   $"Standard input is {name}, not text. Turn it into text first (e.g. gzip -dc app.log.gz | {env.ToolName} - ERROR)"));
             return UvfExit.Error;
         }
-        return await SearchSourceAsync(src, StdinLabel, inv.FileNames == true ? StdinLabel : null, CompressedKind.None, inv, env, t, err, ct);
+        try
+        {
+            return await SearchSourceAsync(src, StdinLabel, inv.FileNames == true ? StdinLabel : null, CompressedKind.None, inv, env, t, err, ct,
+                                           env.StdinOutput?.Invoke());
+        }
+        catch (OutputClosedException) { return UvfExit.Found; }   // 受け手はもう要らない（| head）。書いた＝見つかっている
+        catch (InvalidDataException)
+        {
+            int mb = StdinByteSource.WindowBytes >> 20;
+            err(t($"標準入力に {mb} MB を超える行があるので、途中で止めました（出力は不完全です）。ファイルに保存してから探してください",
+                  $"Stopped: standard input has a line longer than {mb} MB, so the output is incomplete. Save it to a file and search that"));
+            return UvfExit.Error;
+        }
     }
 
     /// <summary>
@@ -1304,7 +1322,7 @@ public static class UvfCli
     /// <param name="prefix">各行の頭に付ける名前（付けないなら null）。</param>
     private static async Task<int> SearchSourceAsync(
         IByteSource src, string path, string? prefix, CompressedKind compressed, UvfInvocation inv, UvfEnvironment env,
-        Func<string, string, string> t, Action<string> err, CancellationToken ct)
+        Func<string, string, string> t, Action<string> err, CancellationToken ct, Stream? output = null)
     {
         var options = OptionsOf(inv);
         var watch = Stopwatch.StartNew();
@@ -1313,7 +1331,7 @@ public static class UvfCli
         var encoding = detected.Encoding;
 
         RawGrepOutcome outcome;
-        await using (var w = new StreamWriter(env.StdOut, new UTF8Encoding(false), 1 << 16, leaveOpen: true) { NewLine = "\n" })
+        await using (var w = new StreamWriter(output ?? env.StdOut, new UTF8Encoding(false), 1 << 16, leaveOpen: true) { NewLine = "\n" })
         {
             var writer = w;
             var lines = new HitLineWriter();

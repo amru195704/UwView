@@ -250,6 +250,38 @@ public class UvfGrepOptionsTests : IDisposable
         input.End();
     }
 
+    /// <summary><c>docker logs -f app | uvf - ERROR | head</c>: 受け手が先に終わったら、終わらない入力でも終わる。</summary>
+    [Fact]
+    public async Task 受け手が先に終わったら検索も終わる()
+    {
+        var input = new LiveStream();
+        var stderr = new StringWriter();
+        var run = Task.Run(() => UvfCli.RunAsync(["-", "ERROR"], new UvfEnvironment
+        {
+            StdOut = new MemoryStream(), StdErr = stderr, Japanese = true, StdIn = () => input, StdinOutput = () => new ClosedStream(),
+        }));
+        input.Send("ok\nERROR 1\n");   // 入力は開いたまま
+        Assert.Equal(UvfExit.Found, await run.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal("", stderr.ToString());
+        input.End();
+    }
+
+    [Fact]
+    public async Task 長すぎる行は画面の言語で断る()
+    {
+        byte[] text = Encoding.UTF8.GetBytes("ERROR" + new string('x', 70 << 20) + "\nERROR 2\n");
+        var ja = await Run(["-", "ERROR"], new MemoryStream(text));
+        Assert.Equal(UvfExit.Error, ja.Code);
+        Assert.Contains("64 MB を超える行", ja.Err);
+        Assert.Contains("longer than 64 MB", (await Run(["-", "ERROR"], new MemoryStream(text), ja: false)).Err);
+    }
+
+    private sealed class ClosedStream : MemoryStream
+    {
+        public override void Write(byte[] buffer, int offset, int count) => throw new OutputClosedException(new IOException("Broken pipe"));
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new OutputClosedException(new IOException("Broken pipe"));
+    }
+
     [Fact]
     public async Task 名前がハイフンのファイルはドットを付けて探せる()
     {

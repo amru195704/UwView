@@ -39,6 +39,9 @@ public static class CliHost
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or IOException) { }
     }
 
+    /// <summary>Windows の標準出力のハンドル。</summary>
+    internal static IntPtr StandardOutputHandle() => GetStdHandle(StdOutputHandle);
+
     /// <summary>
     /// GUI を起動する（-open）。<b>自分自身の実行ファイル</b>を、CLI の目印を付けずに起動し直す。
     /// 同じ実行ファイルなので「GUI が見つからない」は起きない。
