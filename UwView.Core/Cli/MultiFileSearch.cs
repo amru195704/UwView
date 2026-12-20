@@ -73,8 +73,9 @@ public static class MultiFileSearch
         IReadOnlyList<string> files, SearchOptions options, bool invert, bool json, bool lineNumbers,
         bool withFileName, int threads, TextWriter output, CancellationToken ct,
         IReadOnlyList<CompressedKind>? kinds = null, bool verifyPlain = false,
-        IReadOnlyList<OfficeKind>? offices = null, bool officeRaw = false)
+        IReadOnlyList<OfficeKind>? offices = null, bool officeRaw = false, HitOutput show = HitOutput.Lines)
     {
+        // show: 件数だけ（-c）・名前だけ（-l）。止める件数（-m・-l の 1 件）は options.MaxHits に入れて渡す（ファイルごと）
         // offices: Word・Excel・PDF は取り出した文字を探す（v1.8.3.2。呼び手が見分けたもの。開いたときに分かったものも同じ）
         // verifyPlain: kinds で平文としたものを、開いたときに先頭で確かめる（呼び手の見分けのために全部を開き直さないため。
         // 開くこと自体が重く、カーネル 8.6 万本を1回開くだけで約 2 秒かかる。2026-10-02）。
@@ -128,7 +129,7 @@ public static class MultiFileSearch
                     results[index] = await OneFileAsync(path, kinds[index], prepared, invert, json, lineNumbers,
                                                         withFileName ? file : null, index, order, ct, decodeThreads,
                                                         small, verifyPlain ? skipped : null, trace,
-                                                        offices?[index] ?? OfficeKind.None, officeRaw);
+                                                        offices?[index] ?? OfficeKind.None, officeRaw, show, file);
                     if (sizes is not null) progress!.FileDone(sizes[index]);
                 }
             }, ct);
@@ -236,7 +237,7 @@ public static class MultiFileSearch
         string file, CompressedKind kind, PreparedSearch prepared, bool invert, bool json, bool lineNumbers, string? name,
         int index, OrderedOutput order, CancellationToken ct, int decodeThreads, byte[] small,
         (bool Pbf, CompressedProbe Probe, OfficeProbe Office)?[]? skipped = null, Trace? trace = null,
-        OfficeKind office = OfficeKind.None, bool officeRaw = false)
+        OfficeKind office = OfficeKind.None, bool officeRaw = false, HitOutput show = HitOutput.Lines, string? shown = null)
     {
         var buffer = new StringWriter { NewLine = "\n" };
         TextWriter writer = buffer;   // 自分の番が来るまでは手元に貯める
@@ -321,6 +322,7 @@ public static class MultiFileSearch
                 (line, _, text) =>
                 {
                     hits++;
+                    if (show != HitOutput.Lines) return;
                     if (json)
                     {
                         string body = encoding.GetString(text);
@@ -331,6 +333,9 @@ public static class MultiFileSearch
                 }, ct, prepared: prepared);
             if (trace is not null) Interlocked.Add(ref trace.Search, Trace.Now - t2);
             truncated = outcome.Truncated;
+            // 探さなかったもの（pbf・圧縮など）に「0 件」とは書かない
+            if (show == HitOutput.Count && skipped?[index] is null) writer.WriteLine(name is null ? $"{hits}" : $"{name}:{hits}");
+            else if (show == HitOutput.NamesOnly && hits > 0) writer.WriteLine(shown);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {

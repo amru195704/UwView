@@ -26,11 +26,29 @@ public enum UvfMode
 /// </param>
 /// <param name="FileNames">各行にファイル名を前置するか（null＝複数ファイルのときだけ。grep と同じ）。</param>
 /// <param name="ListFiles">検索せず、(A) が何に広がるかだけを出す（<c>--files</c>）。</param>
+/// <param name="Output">当たりの出し方（<c>-c</c>・<c>-l</c>）。</param>
+/// <param name="MaxCount">1 ファイルあたりこの件数で止める（<c>-m N</c>。grep と同じくファイルごと）。</param>
 /// <param name="Ignore">除外の設定（<c>--no-ignore</c>・<c>--ignore-file</c>。null なら既定＝.ignore・.gitignore に従う）。</param>
 public sealed record UvfInvocation(UvfMode Mode, string? File, string? Pattern,
                                    bool IgnoreCase = false, bool Regex = false, bool Invert = false,
                                    bool Json = false, bool? FileNames = null, bool ListFiles = false,
-                                   IgnoreOptions? Ignore = null, bool Raw = false);
+                                   IgnoreOptions? Ignore = null, bool Raw = false,
+                                   HitOutput Output = HitOutput.Lines, int? MaxCount = null)
+{
+    /// <summary>ファイルの代わりに標準入力を探すか（<c>uvf - 語</c>。「-」という名前のファイルは <c>./-</c> と書く）。</summary>
+    public bool FromStdin => File == UvfCli.StdinName;
+}
+
+/// <summary>当たりの出し方（v3.1.0。grep の <c>-c</c>・<c>-l</c> と同じ）。</summary>
+public enum HitOutput
+{
+    /// <summary>当たった行を出す（既定）。</summary>
+    Lines,
+    /// <summary>件数だけを出す（<c>-c</c>。複数ファイルなら 0 件のファイルも <c>名前:0</c> と出す）。</summary>
+    Count,
+    /// <summary>当たったファイルの名前だけを出す（<c>-l</c>。1 つ見つけたらそのファイルはそこまで）。</summary>
+    NamesOnly,
+}
 
 /// <summary>終了コード（grep 互換）。</summary>
 public static class UvfExit
@@ -45,6 +63,9 @@ public sealed class UvfEnvironment
 {
     public required Stream StdOut { get; init; }
     public required TextWriter StdErr { get; init; }
+
+    /// <summary>標準入力を開く（<c>uvf - 語</c>。null なら標準入力の無い所＝画面の［コマンドライン…］から走らせた）。</summary>
+    public Func<Stream>? StdIn { get; init; }
 
     /// <summary>GUI を起動する（ファイル・検索パターンはどちらも省略可）。起動できなければ false。</summary>
     public Func<string?, string?, bool>? LaunchGui { get; init; }
@@ -138,6 +159,12 @@ public static class UvfCli
     /// </summary>
     public static Func<string, (string Ja, string En)?>? RejectFile { get; set; }
 
+    /// <summary>ファイルの所にこれだけを書くと標準入力を探す（grep・ripgrep と同じ）。</summary>
+    public const string StdinName = "-";
+
+    /// <summary>標準入力の当たりに付ける名前（<c>-H</c>・<c>-l</c>。grep と同じ。読むスクリプトのため、表示の言語で変えない）。</summary>
+    public const string StdinLabel = "(standard input)";
+
     /// <summary>索引の目印の間隔（画面の既定と同じ。<see cref="LineDocument"/> の blockLines）。</summary>
     private const int IndexBlockLines = 256;
 
@@ -174,6 +201,10 @@ public static class UvfCli
             -i        大文字小文字を区別しない
             -E        パターンを正規表現として扱う（.NET の正規表現。詳しくは uvf --help regex）
             -v        当てはまらない行を出す
+            -w        単語として探す（前後が単語の切れ目のものだけ。ERROR で ERRORS には当たらない）
+            -c        件数だけを出す（複数ファイルなら「ファイル名:件数」。0 件のファイルも出します）
+            -l        当たったファイルの名前だけを出す
+            -m N      N 件で止める（複数ファイルなら 1 ファイルにつき N 件）
             --json    1行に1つの JSON で出す（{"n":行番号,"line":"本文"}）
             -H / -h   ファイル名を必ず付ける／付けない（既定は複数ファイルのときだけ付ける）
                       -h を単独で書くと使い方を表示します
@@ -181,7 +212,12 @@ public static class UvfCli
             --ignore-file <ファイル>  除外の規則を足す（何回でも。.gitignore と同じ書き方）
             --no-ignore  .ignore・.gitignore による除外をしない（--ignore-file で足した規則は効く）
             --no-ignore-files  --ignore-file で足した規則も使わない
-            -open     結果を stdout ではなく GUI で表示する（-i/-E/-v と併用できます）
+            -open     結果を stdout ではなく GUI で表示する（-i/-E/-v/-w と併用できます）
+
+          標準入力（ファイルの所に - と書く）:
+            docker logs app 2>&1 | uvf - ERROR     ほかのコマンドの出力を探します（届いた分から出します）
+            gzip -dc app.log.gz | uvf - ERROR      展開するコマンドがあれば、圧縮したログも探せます
+            -open・--files とは一緒に使えません。「-」という名前のファイルは ./- と書きます
 
           ファイルの指定: '*.log'（今のフォルダー）'**/*.log'（サブフォルダーも）'a.log,b.log'（複数）'*.{txt,log}'（どちらか）
             必ず引用符で囲みます。詳しくは uvf --help files
@@ -226,6 +262,10 @@ public static class UvfCli
             -i        ignore case
             -E        treat the pattern as a regular expression (.NET regex; see uvf --help regex)
             -v        print the lines that do NOT match
+            -w        match whole words only (ERROR does not match ERRORS)
+            -c        print only the number of matching lines ("file:count" with several files, including zeros)
+            -l        print only the names of the files that match
+            -m N      stop after N matching lines (per file, with several files)
             --json    print one JSON object per line ({"n":<line>,"line":"<text>"})
             -H / -h   always / never prefix the file name (default: only with several files)
                       -h on its own prints this usage
@@ -233,7 +273,12 @@ public static class UvfCli
             --ignore-file <file>  add exclusion rules (repeatable; same syntax as .gitignore)
             --no-ignore  do not exclude files by .ignore / .gitignore (rules added with --ignore-file still apply)
             --no-ignore-files  do not use the rules added with --ignore-file either
-            -open     show the results in the app instead of stdout (can be combined with -i/-E/-v)
+            -open     show the results in the app instead of stdout (can be combined with -i/-E/-v/-w)
+
+          Standard input (write - in place of the file):
+            docker logs app 2>&1 | uvf - ERROR     search the output of another command (printed as it arrives)
+            gzip -dc app.log.gz | uvf - ERROR      search a compressed log if you have the command to expand it
+            Cannot be combined with -open or --files. For a file named "-", write ./-
 
           Files: '*.log' (this folder) '**/*.log' (subfolders too) 'a.log,b.log' (several) '*.{txt,log}' (either)
             Always quote them. For details: uvf --help files
@@ -293,6 +338,7 @@ public static class UvfCli
             if (rest.Count > 2)
                 return (null, $"引数が多すぎます: {string.Join(' ', rest.Skip(2))}",
                               $"Too many arguments: {string.Join(' ', rest.Skip(2))}");
+            if (rest.Count > 0 && rest[0] == StdinName) return StdinWithOpen;
             return (new UvfInvocation(UvfMode.OpenGui,
                                       rest.Count > 0 ? rest[0] : null,
                                       rest.Count > 1 ? rest[1] : null), null, null);
@@ -310,10 +356,22 @@ public static class UvfCli
         // 検索の指定。同じものを2回書いても害はないので黙って受ける
         bool icase = false, regex = false, invert = false, json = false, listFiles = false, raw = false;
         bool? fileNames = null;
+        bool word = false, count = false, names = false;
+        int? maxCount = null;
         for (int i = args.Count - 1; i >= 0; i--)
         {
             switch (args[i])
             {
+                case "-w": word = true; break;
+                case "-c": count = true; break;
+                case "-l": names = true; break;
+                case "-m":
+                    if (i + 1 >= args.Count || !int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out int max) || max < 1)
+                        return (null, "-m の後には 1 以上の件数を書いてください（例: -m 10）",
+                                      "-m needs a whole number of 1 or more (e.g. -m 10)");
+                    maxCount ??= max;      // 2 回書いたら後に書いたほう
+                    args.RemoveAt(i + 1);
+                    break;
                 case "-i": icase = true; break;
                 case "-E": regex = true; break;
                 case "-v": invert = true; break;
@@ -325,6 +383,13 @@ public static class UvfCli
                 default: continue;
             }
             args.RemoveAt(i);
+        }
+
+        if (args.Count > 0 && args[0] == StdinName)
+        {
+            if (open) return StdinWithOpen;
+            if (listFiles)
+                return (null, "--files と標準入力（-）は一緒に使えません", "--files cannot be combined with standard input (-)");
         }
 
         // --files は「(A) が何に広がるか」を見るだけなので、検索語は要らない
@@ -347,11 +412,40 @@ public static class UvfCli
         if (json && open)
             return (null, "--json と -open は一緒に使えません（--json は画面ではなく標準出力の形です）",
                           "--json cannot be combined with -open (--json is a stdout format)");
+        if (count && names)
+            return (null, "-c と -l は一緒に使えません（-c は件数、-l は当たったファイルの名前を出します）",
+                          "-c cannot be combined with -l (-c prints counts, -l prints the names of matching files)");
+        if ((count || names) && json)
+            return (null, $"{(count ? "-c" : "-l")} と --json は一緒に使えません", $"{(count ? "-c" : "-l")} cannot be combined with --json");
+        if ((count || names || maxCount is not null) && open)
+        {
+            string with = count ? "-c" : names ? "-l" : "-m";
+            return (null, $"{with} と -open は一緒に使えません（{with} は標準出力の形です）",
+                          $"{with} cannot be combined with -open ({with} shapes what is printed)");
+        }
 
+        // -w は、前後を単語の境目で挟んだ正規表現にして探す（uvg の -w と同じ。-open の画面にもこの式で渡る）。
+        // 式の書き間違いは、挟む前の式で知らせる
+        string pattern = args[1];
+        if (word && pattern.Length > 0)
+        {
+            if (regex && RegexDialect.Check(pattern, icase) is { } invalid) return (null, invalid.Ja, invalid.En);
+            pattern = WordPattern(pattern, regex);
+            regex = true;
+        }
 
-        return (new UvfInvocation(open ? UvfMode.SearchInGui : UvfMode.Search, args[0], args[1],
-                                  icase, regex, invert, json, fileNames, listFiles, ignore, raw), null, null);
+        return (new UvfInvocation(open ? UvfMode.SearchInGui : UvfMode.Search, args[0], pattern,
+                                  icase, regex, invert, json, fileNames, listFiles, ignore, raw,
+                                  count ? HitOutput.Count : names ? HitOutput.NamesOnly : HitOutput.Lines, maxCount), null, null);
     }
+
+    private static (UvfInvocation?, string?, string?) StdinWithOpen
+        => (null, "標準入力（-）と -open は一緒に使えません（画面は標準入力を読めません）。ファイルに保存してから開いてください",
+                  "Standard input (-) cannot be combined with -open (the app cannot read standard input). Save it to a file and open that");
+
+    /// <summary>単語として探す式（<c>-w</c>）。前後を単語の境目（<c>\b</c>）で挟む。</summary>
+    public static string WordPattern(string pattern, bool regex)
+        => $@"\b{(regex ? $"(?:{pattern})" : Regex.Escape(pattern))}\b";
 
     /// <summary>
     /// 支援の案内の 1 行（<c>--version</c>／<c>--help</c> の最後だけ。指示-20261113-05）。
@@ -412,7 +506,13 @@ public static class UvfCli
         // 単一ファイルのときは従来どおり素通りさせる（出力を1バイトも変えないため。§2.6）
         IReadOnlyList<string>? many = null;
         string? ignoredNotice = null;
-        if (inv.File is { Length: > 0 } specification
+        if (inv.FromStdin && env.StdIn is null)
+        {
+            Err(T("ここでは標準入力（-）を使えません。ファイルを指定してください",
+                  "Standard input (-) is not available here. Specify a file"));
+            return UvfExit.Error;
+        }
+        if (inv.File is { Length: > 0 } specification && !inv.FromStdin
             && (FileSet.IsMultiple(specification) || inv.FileNames == true || inv.ListFiles))
         {
             long te = Stopwatch.GetTimestamp();
@@ -464,12 +564,12 @@ public static class UvfCli
             return UvfExit.Found;
         }
 
-        if (many is null && inv.File is not null && !File.Exists(inv.File))
+        if (many is null && inv.File is not null && !inv.FromStdin && !File.Exists(inv.File))
         {
             Err(T($"ファイルが見つかりません: {inv.File}", $"File not found: {inv.File}"));
             return UvfExit.Error;
         }
-        if (many is null && inv.File is not null && RejectFile?.Invoke(inv.File) is { } rejected)
+        if (many is null && inv.File is not null && !inv.FromStdin && RejectFile?.Invoke(inv.File) is { } rejected)
         {
             Err(T(rejected.Ja, rejected.En));
             return UvfExit.Error;
@@ -536,7 +636,7 @@ public static class UvfCli
         // 複数ファイルのときは、この判定を通さない（1ファイル専用の経路）
         var compressed = CompressedKind.None;   // 展開しながら探す形式（gz・bz2・xz・lzma・zstd）
         var officeKind = OfficeKind.None;       // 文字を取り出しながら探す形式（Word・Excel・PDF。v1.8.3.2）
-        if (many is null && OfficeDocumentFile.Probe(inv.File!) is { IsOffice: true } office)
+        if (many is null && !inv.FromStdin && OfficeDocumentFile.Probe(inv.File!) is { IsOffice: true } office)
         {
             // .docx・.xlsx の中身は zip なので、zip より先に見る。古い形式・パスワード付きは理由を出して断る
             if (office.IsRejected)
@@ -546,7 +646,7 @@ public static class UvfCli
             }
             officeKind = office.Kind;
         }
-        if (many is null && officeKind == OfficeKind.None)
+        if (many is null && !inv.FromStdin && officeKind == OfficeKind.None)
         {
             // pbf はここでは探さない。テキストとして走査すると「1件も無い」と答えてしまう
             if (OsmPbfFile.Is(inv.File!))
@@ -572,6 +672,7 @@ public static class UvfCli
         try
         {
             if (many is not null) return await SearchManyAsync(many, inv, env, T, ct);
+            if (inv.FromStdin) return await SearchStdinAsync(inv, env, T, Err, ct);
             CommandProgress.Current?.Plan(1, CommandProgress.SizeOf(inv.File!));
             return await SearchToStdoutAsync(inv.File!, compressed, inv, env, T, Err, ct, officeKind);
         }
@@ -750,7 +851,7 @@ public static class UvfCli
         }
         files = searchable;
 
-        var options = new SearchOptions(inv.Pattern!, UseRegex: inv.Regex, IgnoreCase: inv.IgnoreCase);
+        var options = OptionsOf(inv);
         var watch = Stopwatch.StartNew();
         int threads = ThreadBudget.Resolve(
             Environment.GetEnvironmentVariable(ThreadBudget.FreeEnvironmentVariable),
@@ -763,7 +864,7 @@ public static class UvfCli
                 files, options, inv.Invert, inv.Json, lineNumbers: true,
                 // 外したファイルがあっても出力の形を変えない（grep と同じく、当たった件数で決める）
                 withFileName: inv.FileNames ?? requested > 1,
-                threads, w, ct, searchableKinds, verifyPlain: true, searchableOffices, inv.Raw);
+                threads, w, ct, searchableKinds, verifyPlain: true, searchableOffices, inv.Raw, inv.Output);
 
         // 開いてみたら平文でなかったもの（中身が pbf・zip・受け付けない圧縮）を、並びどおりに知らせる
         foreach (var (file, pbf, probe, office) in outcome.Skipped ?? [])
@@ -786,13 +887,16 @@ public static class UvfCli
         WarnUnavailable();
         if (outcome.Skipped is { Count: > 0 } && outcome.Skipped.Count == files.Count) return NoSearchable();
 
-        env.StdErr.WriteLine(t(
-            $"{env.ToolName}: {outcome.Hits:N0} 件（{files.Count:N0} ファイル・{watch.Elapsed.TotalSeconds:F2} 秒）",
-            $"{env.ToolName}: {outcome.Hits:N0} results ({files.Count:N0} files, {watch.Elapsed.TotalSeconds:F2}s)"));
+        // -l は 1 ファイル 1 件で止めているので、件数ではなくファイルの数
+        env.StdErr.WriteLine(inv.Output == HitOutput.NamesOnly
+            ? t($"{env.ToolName}: {outcome.Hits:N0} ファイルに見つかりました（{files.Count:N0} ファイル中・{watch.Elapsed.TotalSeconds:F2} 秒）",
+                $"{env.ToolName}: found in {outcome.Hits:N0} files (of {files.Count:N0} files, {watch.Elapsed.TotalSeconds:F2}s)")
+            : t($"{env.ToolName}: {outcome.Hits:N0} 件（{files.Count:N0} ファイル{UpTo(inv, true)}・{watch.Elapsed.TotalSeconds:F2} 秒）",
+                $"{env.ToolName}: {outcome.Hits:N0} results ({files.Count:N0} files{UpTo(inv, false)}, {watch.Elapsed.TotalSeconds:F2}s)"));
 
         foreach (var (file, error) in outcome.Failed) env.StdErr.WriteLine(FailedLine(env, file, error));
 
-        if (outcome.Truncated)
+        if (outcome.Truncated && !StopsByRequest(inv))
         {
             env.StdErr.WriteLine(t(
                 $"結果が上限（{SearchService.DefaultMaxHits:N0} 件）で打ち切られました。出力は不完全です",
@@ -1139,6 +1243,41 @@ public static class UvfCli
         }
     }
 
+    /// <summary>検索の条件（<c>-m N</c> は N 件、<c>-l</c> は 1 件で止める）。</summary>
+    private static SearchOptions OptionsOf(UvfInvocation inv)
+        => new(inv.Pattern!, UseRegex: inv.Regex, IgnoreCase: inv.IgnoreCase,
+               MaxHits: inv.Output == HitOutput.NamesOnly ? 1 : inv.MaxCount);
+
+    /// <summary>上限で止めるのが頼まれたことか（<c>-m</c>・<c>-l</c>。出力が欠けた誤りとは扱わない）。</summary>
+    private static bool StopsByRequest(UvfInvocation inv) => inv.Output == HitOutput.NamesOnly || inv.MaxCount is not null;
+
+    /// <summary>件数の行に添える「1 ファイル N 件まで」（<c>-m</c>）。</summary>
+    private static string UpTo(UvfInvocation inv, bool ja)
+        => inv.MaxCount is not { } n ? "" : ja ? $"・1 ファイル {n:N0} 件まで" : $", up to {n:N0} per file";
+
+    /// <summary>
+    /// 標準入力を探す（<c>uvf - 語</c>。v3.1.0）。届いた分から探し、当たった行は次を待つ前に流す
+    ///（<c>docker logs -f app | uvf - ERROR</c> のように終わらない入力でも、すぐ出る）。
+    /// </summary>
+    private static async Task<int> SearchStdinAsync(UvfInvocation inv, UvfEnvironment env, Func<string, string, string> t,
+                                                    Action<string> err, CancellationToken ct)
+    {
+        await using var input = env.StdIn!();
+        await using var src = new StdinByteSource(input, ct);
+        byte[] head = new byte[Utf32Rejected.HeadBytes];
+        int got = src.Read(0, head);
+        // 圧縮・PDF・Word・Excel をそのまま流されたら断る（文字化けしたまま探さない）
+        var kind = CompressedFormats.Sniff(head.AsSpan(0, got), "");
+        if (kind != CompressedKind.None || head.AsSpan(0, got).StartsWith("%PDF-"u8))
+        {
+            string name = kind != CompressedKind.None ? CompressedFormats.Name(kind) : "PDF";
+            err(t($"標準入力の中身は {name} です。テキストに戻してから渡してください（例: gzip -dc app.log.gz | {env.ToolName} - ERROR）",
+                  $"Standard input is {name}, not text. Turn it into text first (e.g. gzip -dc app.log.gz | {env.ToolName} - ERROR)"));
+            return UvfExit.Error;
+        }
+        return await SearchSourceAsync(src, StdinLabel, inv.FileNames == true ? StdinLabel : null, CompressedKind.None, inv, env, t, err, ct);
+    }
+
     /// <summary>
     /// 1回読みの検索（指示書 2026-09-17）。索引を作らず、通しで読みながら
     /// 行番号・一致・本文をまとめて出す。読みは <see cref="SequentialFileByteSource"/>（pread）。
@@ -1149,8 +1288,6 @@ public static class UvfCli
         string path, CompressedKind compressed, UvfInvocation inv, UvfEnvironment env,
         Func<string, string, string> t, Action<string> err, CancellationToken ct, OfficeKind office = OfficeKind.None)
     {
-        var options = new SearchOptions(inv.Pattern!, UseRegex: inv.Regex, IgnoreCase: inv.IgnoreCase);
-        var watch = Stopwatch.StartNew();
         await using IByteSource src = office != OfficeKind.None
             ? new CompressedStreamByteSource(path, office, inv.Raw)    // Word・Excel・PDF は取り出した文字を探す
             : compressed != CompressedKind.None
@@ -1158,6 +1295,18 @@ public static class UvfCli
             // 調べる用：UV_SOURCE=mmap なら mmap で読む（既定は pread。実装指示書 2026-10-03「hot の読み速度」）
             : Environment.GetEnvironmentVariable("UV_SOURCE") == "mmap" ? new MmapByteSource(path)
             : new SequentialFileByteSource(path);
+        return await SearchSourceAsync(src, path, null, compressed, inv, env, t, err, ct);
+    }
+
+    /// <summary>1 つの入力（1 本のファイル・標準入力）を探して標準出力に出す。</summary>
+    /// <param name="path">入力の名前（<c>-l</c> と案内に使う）。</param>
+    /// <param name="prefix">各行の頭に付ける名前（付けないなら null）。</param>
+    private static async Task<int> SearchSourceAsync(
+        IByteSource src, string path, string? prefix, CompressedKind compressed, UvfInvocation inv, UvfEnvironment env,
+        Func<string, string, string> t, Action<string> err, CancellationToken ct)
+    {
+        var options = OptionsOf(inv);
+        var watch = Stopwatch.StartNew();
         var detected = EncodingDetector.Detect(src);
         Utf32Rejected.ThrowIf(detected, Path.GetFileName(path));
         var encoding = detected.Encoding;
@@ -1167,9 +1316,13 @@ public static class UvfCli
         {
             var writer = w;
             var lines = new HitLineWriter();
+            if (src is StdinByteSource live) live.BeforeWait = () => writer.Flush();
             try
             {
-                outcome = await RawGrep.RunAsync(src, detected.BomLength, encoding, options, inv.Invert, Write, ct);
+                outcome = await RawGrep.RunAsync(src, detected.BomLength, encoding, options, inv.Invert,
+                                                 inv.Output == HitOutput.Lines ? Write : static (_, _, _) => { }, ct);
+                if (inv.Output == HitOutput.Count) writer.WriteLine(prefix is null ? $"{outcome.Hits}" : $"{prefix}:{outcome.Hits}");
+                else if (inv.Output == HitOutput.NamesOnly && outcome.Hits > 0) writer.WriteLine(path);
             }
             catch (InvalidDataException) when (compressed != CompressedKind.None)
             {
@@ -1190,17 +1343,20 @@ public static class UvfCli
                 if (inv.Json)
                 {
                     // 1行に1つのオブジェクト（§2.4）。単一ファイルなので file は付けない
-                    writer.WriteLine(JsonLines.Hit(null, line + 1, encoding.GetString(text)));
+                    writer.WriteLine(JsonLines.Hit(prefix, line + 1, encoding.GetString(text)));
                     return;
                 }
-                lines.Write(writer, null, lineNumbers: true, line, text, encoding);
+                lines.Write(writer, prefix, lineNumbers: true, line, text, encoding);
             }
         }
 
-        env.StdErr.WriteLine(t($"{env.ToolName}: {outcome.Hits:N0} 件（{watch.Elapsed.TotalSeconds:F2} 秒）",
-                               $"{env.ToolName}: {outcome.Hits:N0} results ({watch.Elapsed.TotalSeconds:F2}s)"));
+        env.StdErr.WriteLine(inv.Output == HitOutput.NamesOnly
+            ? t($"{env.ToolName}: {(outcome.Hits > 0 ? "見つかりました" : "見つかりません")}（{watch.Elapsed.TotalSeconds:F2} 秒）",
+                $"{env.ToolName}: {(outcome.Hits > 0 ? "found" : "not found")} ({watch.Elapsed.TotalSeconds:F2}s)")
+            : t($"{env.ToolName}: {outcome.Hits:N0} 件（{watch.Elapsed.TotalSeconds:F2} 秒{UpTo(inv, true)}）",
+                $"{env.ToolName}: {outcome.Hits:N0} results ({watch.Elapsed.TotalSeconds:F2}s{UpTo(inv, false)})"));
 
-        if (outcome.Truncated)
+        if (outcome.Truncated && !StopsByRequest(inv))
         {
             err(t($"結果が上限（{SearchService.DefaultMaxHits:N0} 件）で打ち切られました。出力は不完全です",
                   $"Results were cut off at the limit ({SearchService.DefaultMaxHits:N0}). The output is incomplete."));

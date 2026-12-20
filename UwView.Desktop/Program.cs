@@ -71,6 +71,7 @@ sealed class Program
         {
             StdOut = Console.OpenStandardOutput(),
             StdErr = Console.Error,
+            StdIn = Console.OpenStandardInput,   // uvf - 語（ほかのコマンドの出力を探す）
             Japanese = CliLanguage.IsJapanese(CliLanguage.FreeSettingsFolder),   // アプリの設定で選んだ言語
             AppVersion = UwView.App.VersionText(typeof(UwView.App).Assembly),    // --version で出す版数
             BuildNumber = UwView.Core.AppEdition.BuildNumberOf(typeof(UwView.App).Assembly),

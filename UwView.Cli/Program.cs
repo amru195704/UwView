@@ -133,6 +133,7 @@ namespace UwView.Cli
             {
                 StdOut = Console.OpenStandardOutput(),
                 StdErr = Console.Error,
+                StdIn = Console.OpenStandardInput,   // uvf - 語（ほかのコマンドの出力を探す）
                 Japanese = UwView.Core.Cli.CliLanguage.IsJapanese(UwView.Core.Cli.CliLanguage.FreeSettingsFolder),
                 AppVersion = VersionText(),
                 BuildNumber = UwView.Core.AppEdition.BuildNumberOf(typeof(InProcess).Assembly),

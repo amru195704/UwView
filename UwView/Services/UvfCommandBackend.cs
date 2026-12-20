@@ -24,7 +24,7 @@ public sealed class UvfCommandBackend(UvfGuiTarget? gui = null) : ICommandLineBa
 
     /// <summary>この版では使えない書き方（実行せず、1 行の案内を出す）。</summary>
     internal static readonly string[] UnsupportedOptions =
-        ["-uniq", "-sort", "-seq", "-head", "-tail", "-limit", "-C", "-grep", "-w", "-out", "--csv", "-replace",
+        ["-uniq", "-sort", "-seq", "-head", "-tail", "-limit", "-C", "-grep", "-out", "--csv", "-replace",
          "-extract", "--info", "--rebuild", "--force", "--no-line-number"];
 
     public bool TakesNoFile(IReadOnlyList<string> searchArgs)
@@ -39,6 +39,9 @@ public sealed class UvfCommandBackend(UvfGuiTarget? gui = null) : ICommandLineBa
         if (argv.FirstOrDefault(a => UnsupportedOptions.Contains(a)) is { } option)
             return ($"{option} は UwVGrep（追加機能）の機能です", $"{option} is an add-on feature of UwVGrep");
         if (TakesNoFile(argv)) return null;
+        if (argv[0] == UvfCli.StdinName)
+            return ("画面からは標準入力（-）を探せません。ファイルを指定してください",
+                    "The app cannot search standard input (-). Specify a file");
         var (_, ja, en) = UvfCli.Parse(argv);
         return ja is null ? null : (ja, en!);
     }
@@ -57,9 +60,10 @@ public sealed class UvfCommandBackend(UvfGuiTarget? gui = null) : ICommandLineBa
     public async Task<CommandRunResult> RunAsync(IReadOnlyList<string> argv, CommandOutput output, bool japanese,
                                                  CancellationToken ct, bool toWindow = true)
     {
-        // 検索（--json・--files でないもの）は、末尾の -open と同じに走らせて、画面へ渡すものを受け取る
+        // 検索（--json・--files・-c・-l・-m でないもの）は、末尾の -open と同じに走らせて、画面へ渡すものを受け取る
         bool toGui = gui is not null && toWindow
-                     && UvfCli.Parse(argv).Invocation is { Mode: UvfMode.Search, Pattern.Length: > 0, Json: false, ListFiles: false };
+                     && UvfCli.Parse(argv).Invocation is { Mode: UvfMode.Search, Pattern.Length: > 0, Json: false, ListFiles: false,
+                                                                 Output: HitOutput.Lines, MaxCount: null };
         (string? File, string? Pattern, string? Hits, string? Options, string? Many)? launched = null;
         UvfEnvironment env = null!;
         env = new UvfEnvironment
