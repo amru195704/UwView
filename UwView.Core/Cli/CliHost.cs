@@ -16,27 +16,64 @@ public static class CliHost
     /// コマンドプロンプトから起動しても標準出力がどこにもつながっていない。
     /// リダイレクト（<c>&gt; out.txt</c> や <c>| findstr</c>）されていればその先へ出るのでそのまま使い、
     /// つながっていない出力だけを、呼び出し元のコンソールにつなぎ直す。
+    /// AttachConsole は、つながっていた標準入出力もコンソールの物に替えることがある。そのままだと
+    /// <c>type app.log | uvf - 語</c> がキーボードを待ち、<c>uvf … &gt; out.txt</c> の結果がファイルに入らないので、
+    /// つながっていた物は、つなぐ前に控えて元に戻す。
     /// </summary>
     public static void PrepareConsole()
     {
         if (!OperatingSystem.IsWindows()) return;
         try
         {
-            bool outLost = IsUnattached(StdOutputHandle);
-            bool errLost = IsUnattached(StdErrorHandle);
-            if ((outLost || errLost) && AttachConsole(AttachParentProcess))
-            {
-                IntPtr console = CreateFileW("CONOUT$", GenericRead | GenericWrite, FileShareWrite,
-                                             IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
-                if (console != InvalidHandle)
-                {
-                    if (outLost) SetStdHandle(StdOutputHandle, console);
-                    if (errLost) SetStdHandle(StdErrorHandle, console);
-                }
-            }
+            ConnectLostOutputs(new WindowsConsole());
             Console.OutputEncoding = new UTF8Encoding(false);   // 日本語の診断が化けないように
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or IOException) { }
+    }
+
+    /// <summary>
+    /// つながっていない出力だけをコンソールにつなぐ。どちらもつながっていれば何もしない。
+    /// 標準入力は、つながっていなければ、つないだ後のコンソールの物のままにする（キーボードから読む）。
+    /// Windows の口を分けてあるのは、ほかの OS でも試験できるようにするため。
+    /// </summary>
+    internal static void ConnectLostOutputs(IConsoleWiring windows)
+    {
+        IntPtr input = windows.Get(StdInputHandle), output = windows.Get(StdOutputHandle), error = windows.Get(StdErrorHandle);
+        bool inLost = !windows.IsAttached(input), outLost = !windows.IsAttached(output), errLost = !windows.IsAttached(error);
+        if (!outLost && !errLost || !windows.AttachToParent()) return;
+
+        if (!inLost) windows.Set(StdInputHandle, input);
+        if (!outLost) windows.Set(StdOutputHandle, output);
+        if (!errLost) windows.Set(StdErrorHandle, error);
+        if (windows.OpenScreen() is not { } screen) return;
+        if (outLost) windows.Set(StdOutputHandle, screen);
+        if (errLost) windows.Set(StdErrorHandle, screen);
+    }
+
+    /// <summary>標準入出力のつなぎ替えに使う Windows の口。</summary>
+    internal interface IConsoleWiring
+    {
+        IntPtr Get(int which);
+        void Set(int which, IntPtr handle);
+        /// <summary>ファイル・パイプなど、使える所につながっているか。</summary>
+        bool IsAttached(IntPtr handle);
+        /// <summary>呼び出し元のコンソールにつなぐ。標準入出力の 3 つとも、コンソールの物に替わることがある。</summary>
+        bool AttachToParent();
+        /// <summary>コンソールの画面を開く。開けなければ null。</summary>
+        IntPtr? OpenScreen();
+    }
+
+    private sealed class WindowsConsole : IConsoleWiring
+    {
+        public IntPtr Get(int which) => GetStdHandle(which);
+        public void Set(int which, IntPtr handle) => SetStdHandle(which, handle);
+        public bool IsAttached(IntPtr h) => h != IntPtr.Zero && h != InvalidHandle && GetFileType(h) != FileTypeUnknown;
+        public bool AttachToParent() => AttachConsole(AttachParentProcess);
+        public IntPtr? OpenScreen()
+        {
+            IntPtr h = CreateFileW("CONOUT$", GenericRead | GenericWrite, FileShareWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+            return h == InvalidHandle ? null : h;
+        }
     }
 
     /// <summary>Windows の標準出力のハンドル。</summary>
@@ -63,18 +100,11 @@ public static class CliHost
 
     // ── Windows のコンソール ─────────────────────────────────
 
-    private const int StdOutputHandle = -11;
-    private const int StdErrorHandle = -12;
+    internal const int StdInputHandle = -10, StdOutputHandle = -11, StdErrorHandle = -12;
     private const int AttachParentProcess = -1;
     private const uint GenericRead = 0x80000000, GenericWrite = 0x40000000, FileShareWrite = 2, OpenExisting = 3;
     private const uint FileTypeUnknown = 0;
     private static readonly IntPtr InvalidHandle = new(-1);
-
-    private static bool IsUnattached(int which)
-    {
-        IntPtr h = GetStdHandle(which);
-        return h == IntPtr.Zero || h == InvalidHandle || GetFileType(h) == FileTypeUnknown;
-    }
 
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool AttachConsole(int processId);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr GetStdHandle(int which);
