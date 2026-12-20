@@ -108,7 +108,7 @@ public static class CompressedInput
 
     /// <summary>
     /// 開こうとしているファイルが圧縮入力かどうかを、拡張子と中身の両方から判定する。
-    /// 拡張子が圧縮でなければ中身は見ない（普通のファイルを毎回突くのは無駄）。
+    /// 中身を見るのは先頭の数バイトだけで、圧縮の印が無ければそこで平文と決まる。
     /// </summary>
     public static CompressedProbe Probe(string path)
     {
@@ -126,7 +126,8 @@ public static class CompressedInput
             if (sniffed is not (CompressedKind.None or CompressedKind.Gzip or CompressedKind.Zip))
                 return ProbeStream(path, sniffed);
 
-            if (HasExtension(path, GzipExtension)) return ProbeGzip(path);
+            // gzip も中身で見分ける（回転ログの app.log.1 が gzip のことがある）
+            if (sniffed == CompressedKind.Gzip || HasExtension(path, GzipExtension)) return ProbeGzip(path);
             if (HasExtension(path, ZipExtension)) return ProbeZip(path);
 
             // 名前はそれらしいのに中身が違う。黙って平文として探すと「1件も無い」と答えてしまう
