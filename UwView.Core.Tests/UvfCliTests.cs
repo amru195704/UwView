@@ -746,7 +746,7 @@ public class UvfCliTests : IDisposable
     }
 
     [Fact]
-    public async Task zipはGUIで開くよう案内する()
+    public async Task zipは展開するよう案内する()
     {
         string zip = P("app.zip");
         using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
@@ -755,7 +755,8 @@ public class UvfCliTests : IDisposable
 
         var r = await Uvf(zip, "ERROR");
         Assert.Equal(UvfExit.Error, r.Exit);
-        Assert.Contains("-open", r.Err);
+        Assert.Contains("extract", r.Err);
+        Assert.DoesNotContain("-open", r.Err);   // 画面でも zip は開けない
         Assert.Equal("", r.Out);
     }
 

@@ -78,6 +78,9 @@ public static class OfficeDocumentFile
         return probe.IsDocument && !FormatReaders.CanReadDocuments ? new(OfficeKind.None, OfficeReject.Unavailable) : probe;
     }
 
+    /// <summary>中身で見分けた種類（読む部品があるかは問わない）。Word・Excel・PDF でない・読めないなら None。</summary>
+    internal static OfficeKind KindByContent(string path) => Look(path).Kind;
+
     private static OfficeProbe Look(string path)
     {
         try

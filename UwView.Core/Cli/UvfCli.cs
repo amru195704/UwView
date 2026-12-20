@@ -969,6 +969,8 @@ public static class UvfCli
     private static string OfficeNotice(OfficeProbe office, string path, Func<string, string, string> t)
     {
         string name = Path.GetFileName(path);
+        if (office.Reject == OfficeReject.Unavailable)
+            return t(FormatReaders.UnavailableMany([path], true), FormatReaders.UnavailableMany([path], false));
         return office.IsRejected
             ? t(OfficeDocumentFile.RejectText(office.Reject, name, true), OfficeDocumentFile.RejectText(office.Reject, name, false))
             : t(OfficeDocumentFile.UnsupportedText(name, true), OfficeDocumentFile.UnsupportedText(name, false));
@@ -1026,10 +1028,9 @@ public static class UvfCli
             CompressedReject.Unavailable => t(
                 FormatReaders.UnavailableText(name, CompressedFormats.NameOf(path), true),
                 FormatReaders.UnavailableText(name, CompressedFormats.NameOf(path), false)),
-            // 理由が無い＝形としては正しい圧縮ファイル（いまは zip）。画面へ案内する
-            _ => t($"{name} は zip です。いまは直接検索できません。{tool} -open {path} で画面から開いてください",
-                   $"{name} is a zip file. Searching it directly is not supported yet. "
-                   + $"Open it in the app with: {tool} -open {path}"),
+            // 理由が無い＝形としては正しい圧縮ファイル（いまは zip）。画面でも開けないので、展開を案内する
+            _ => t("zip は展開してから探してください。" + FormatReaders.UnavailableText(name, "zip", true),
+                   "Please extract the zip file first. " + FormatReaders.UnavailableText(name, "zip", false)),
         };
     }
 

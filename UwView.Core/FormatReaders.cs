@@ -57,8 +57,10 @@ public static class FormatReaders
         return UnavailableText(name, string.Join(japanese ? "・" : ", ", paths.Select(FormatName).Distinct()), japanese);
     }
 
+    /// <summary>断りの文に出す形式の名前。中身で決める（.docx でない名前の Word を「zip」と言わない）。</summary>
     private static string FormatName(string path)
-        => OfficeDocumentFile.NameLooksOffice(path) ? OfficeDocumentFile.NameByExtension(path) : CompressedFormats.NameOf(path);
+        => OfficeDocumentFile.KindByContent(path) is var kind && kind != OfficeKind.None ? OfficeDocumentFile.Name(kind)
+            : OfficeDocumentFile.NameLooksOffice(path) ? OfficeDocumentFile.NameByExtension(path) : CompressedFormats.NameOf(path);
 
     /// <summary>展開しながら読む（部品が無ければ <see cref="NotSupportedException"/>）。</summary>
     public static Stream OpenCompressed(Stream compressed, CompressedKind kind, string path, int threads, out bool verifiesEnd)

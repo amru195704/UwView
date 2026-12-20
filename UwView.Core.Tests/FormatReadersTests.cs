@@ -31,13 +31,15 @@ public sealed class FormatReadersTests : IDisposable
         return Path_(name);
     }
 
-    private static async Task<(int Code, string Out, string Err)> Run(params string[] args)
+    private static Task<(int Code, string Out, string Err)> Run(params string[] args) => Run(true, args);
+
+    private static async Task<(int Code, string Out, string Err)> Run(bool japanese, params string[] args)
     {
         var output = new MemoryStream();
         var error = new StringWriter();
         int code = await UvfCli.RunAsync(args, new UvfEnvironment
         {
-            StdOut = output, StdErr = error, Japanese = true,
+            StdOut = output, StdErr = error, Japanese = japanese,
         });
         return (code, Encoding.UTF8.GetString(output.ToArray()), error.ToString());
     }
@@ -106,6 +108,35 @@ public sealed class FormatReadersTests : IDisposable
         var one = await Run(path, "needle");
         Assert.Equal((UvfExit.Error, ""), (one.Code, one.Out));
         Assert.Contains($"断り {name} gzip True", one.Err);
+    }
+
+    /// <summary>zip は画面でも開けないので、画面を案内せず展開を案内する。</summary>
+    [Fact]
+    public async Task zipは展開するよう伝える()
+    {
+        OfficeSamples.WritePlainZip(Path_("a.zip"));
+        foreach (bool japanese in new[] { true, false })
+        {
+            var run = await Run(japanese, Path_("a.zip"), "needle");
+            Assert.Equal((UvfExit.Error, ""), (run.Code, run.Out));
+            Assert.Contains(japanese ? "展開してから" : "extract the zip file first", run.Err);
+            Assert.Contains("a.zip", run.Err);
+            Assert.Contains("UwVGrep", run.Err);
+            Assert.DoesNotContain("-open", run.Err);
+        }
+    }
+
+    /// <summary>名前が .docx でない Word も、断りの文では中身の形式を言う（1 本でも、まとめてでも）。</summary>
+    [Fact]
+    public async Task 断りの文の形式は中身で決める()
+    {
+        OfficeSamples.WriteDocx(Path_("memo.bin"));
+        OfficeSamples.WriteXlsx(Path_("table.dat"));
+        File.WriteAllText(Path_("plain.log"), "needle\n");
+        Assert.Contains("memo.bin（Word）", (await Run(Path_("memo.bin"), "needle")).Err);
+        string many = (await Run(Path_("*"), "needle")).Err;
+        Assert.Contains("（Word・Excel）", many);
+        Assert.DoesNotContain("zip", many);
     }
 
     [Fact]
