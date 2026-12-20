@@ -52,6 +52,17 @@ public sealed class FormatReadersTests : IDisposable
         Assert.False(FormatReaders.CanReadCompressed || FormatReaders.CanReadDocuments);
     }
 
+    /// <summary>名前で圧縮と分からない物は、中身が書庫かもしれないので、先に展開することも言う。</summary>
+    [Fact]
+    public async Task 名前で分からない圧縮は書庫のときの案内も出す()
+    {
+        string plainName = Gz("bundle.1"), gz = Gz("a.gz");
+        Assert.Contains("中身が tar の書庫なら、先に展開してください", (await Run(plainName, "needle")).Err);
+        Assert.Contains("if it contains a tar archive, extract it first", (await Run(false, plainName, "needle")).Err);
+        Assert.Contains("先に展開してください", (await Run($"{plainName},{gz}", "needle")).Err);
+        Assert.DoesNotContain("tar", (await Run(gz, "needle")).Err);
+    }
+
     /// <summary>7 形式とも、開く前に断り、開けるアプリの名前を言う。</summary>
     [Theory]
     [InlineData("gz", "gzip")]

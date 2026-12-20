@@ -1032,8 +1032,7 @@ public static class UvfCli
                 $"{name} を読めませんでした（アクセスできないか、使用中かもしれません）。",
                 $"{name} could not be read (no access, or the file is in use)."),
             CompressedReject.Unavailable => t(
-                FormatReaders.UnavailableText(name, CompressedFormats.NameOf(path), true),
-                FormatReaders.UnavailableText(name, CompressedFormats.NameOf(path), false)),
+                FormatReaders.UnavailableMany([path], true), FormatReaders.UnavailableMany([path], false)),
             // 理由が無い＝形としては正しい圧縮ファイル（いまは zip）。画面でも開けないので、展開を案内する
             _ => t("zip は展開してから探してください。" + FormatReaders.UnavailableText(name, "zip", true),
                    "Please extract the zip file first. " + FormatReaders.UnavailableText(name, "zip", false)),

@@ -60,8 +60,17 @@ public static class FormatReaders
     {
         string first = Path.GetFileName(paths[0]);
         string name = paths.Count == 1 ? first : japanese ? $"{first} ほか {paths.Count - 1:N0} 本" : $"{first} and {paths.Count - 1:N0} more";
-        return UnavailableText(name, string.Join(japanese ? "・" : ", ", paths.Select(FormatName).Distinct()), japanese);
+        return UnavailableText(name, string.Join(japanese ? "・" : ", ", paths.Select(FormatName).Distinct()), japanese)
+               + (paths.Select(p => TarHint(p, japanese)).FirstOrDefault(h => h.Length > 0) ?? "");
     }
+
+    /// <summary>
+    /// 名前で形式の分からない圧縮ファイルを断る文に足す一言。展開する部品が無いと中身が書庫（tar）かは分からず、
+    /// 書庫なら案内先でも読めないため。
+    /// </summary>
+    public static string TarHint(string path, bool japanese)
+        => Compressed is not null || CompressedInput.NameLooksCompressed(path) || !CompressedFormats.IsSingleStream(CompressedFormats.Sniff(path)) ? ""
+            : japanese ? "（中身が tar の書庫なら、先に展開してください）" : " (if it contains a tar archive, extract it first)";
 
     /// <summary>断りの文に出す形式の名前。中身で決める（.docx でない名前の Word を「zip」と言わない）。</summary>
     private static string FormatName(string path)
