@@ -17,7 +17,7 @@ RID="$1"; PROJ="$2"; OUTDIR="$3"
 # このリポを置いてある親フォルダ（スクリプトの場所から決める。2026-11-25 に 26-git 直下 → 26-git/Uw へ移った）
 GIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DOCKER_DIR="${UW_DOCKER_DIR:-/Volumes/Pssd2TMac/Docker}"   # 置き場所が替わったら UW_DOCKER_DIR で渡す
-IMAGE=uwview-aot:10.0
+IMAGE="${UW_AOT_IMAGE:-uwview-aot:10.0.405}"   # SDK の版まで名前に入れる（古い .NET で作らないように）
 
 source "${DOCKER_DIR}/env.sh"
 if ! docker info >/dev/null 2>&1; then
