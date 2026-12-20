@@ -1,7 +1,7 @@
 class Uwview < Formula
   desc "巨大なログ・テキストを調べるビューア（GUI本体 + CLIの uvf を同梱）"
   homepage "https://uvp.y42u.net/"
-  version "2.0.5"
+  version "3.1.0"
   license :cannot_represent # PolyForm Internal Use License 1.0.0（OSI非準拠のため）
 
   on_macos do
@@ -10,10 +10,10 @@ class Uwview < Formula
 
   if Hardware::CPU.arm?
     url "https://github.com/amru195704/UwView/releases/download/v#{version}/UwView-#{version}-linux-aarch64.tar.gz"
-    sha256 "cb8507cb15119b13e8762286c6805da0c97359f38bf4ae0610123cbaacb3e878"
+    sha256 "0204c26b3dc90fecad3833ba7cab41bb02300b78ee7b3ce782e5a25914b0a8ff"
   else
     url "https://github.com/amru195704/UwView/releases/download/v#{version}/UwView-#{version}-linux-x86_64.tar.gz"
-    sha256 "cf1b2edfbae12bb0b6790ca971261fd2760fd833c43e77d664d55ef225be687e"
+    sha256 "bbacae9b6dc99ee7db1fae78847936c13a77b0383c8852133f8a5bcf0dcad5b3"
   end
 
   def install
