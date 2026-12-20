@@ -881,9 +881,8 @@ public partial class MainView : UserControl
         if (_ownerClosed) return;   // 閉じた窓の上には出せない
         if (CannotOpenNotice.Override is { } stub) { stub(message); return; }
         if (TopLevel.GetTopLevel(this) is not Window owner) { SetTransientStatus(message); return; }
-        await ConfirmDialog.AskAsync(owner,
-            Ja ? "開けません" : "Cannot open", message,
-            Ja ? "閉じる" : "Close", Ja ? "閉じる" : "Close");
+        await ConfirmDialog.NoticeAsync(owner,
+            Ja ? "開けません" : "Cannot open", message, Ja ? "閉じる" : "Close");
     }
 
     private DocumentTabViewModel? AddSessions(IEnumerable<DocumentSession> sessions)
