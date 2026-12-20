@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
 namespace UwView.Core.Cli;
@@ -28,6 +29,27 @@ public sealed class PipeOutput : Stream
         }
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException) { return null; }
     }
+
+    /// <summary>
+    /// 受け手がもういないか。次の入力を待っている間は書かないので、書く以外の方法で見る。
+    /// 見る方法の無い Windows では false（次に当たった行を書くときに分かる）。
+    /// </summary>
+    public bool ReaderGone
+    {
+        get
+        {
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsBrowser()) return false;
+            var fd = new PollFd { Fd = 1, Events = PollOut };   // macOS は、何か待つことを頼まないと切れたことも返さない
+            return poll(ref fd, 1, 0) > 0 && (fd.Returned & (PollError | PollHangUp)) != 0;
+        }
+    }
+
+    private const short PollOut = 4, PollError = 8, PollHangUp = 16;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PollFd { public int Fd; public short Events, Returned; }
+
+    [DllImport("libc")] private static extern int poll(ref PollFd fds, nuint count, int timeoutMs);
 
     public override void Write(ReadOnlySpan<byte> buffer)
     {

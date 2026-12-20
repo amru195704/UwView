@@ -1334,7 +1334,11 @@ public static class UvfCli
         {
             var writer = w;
             var lines = new HitLineWriter();
-            if (src is StdinByteSource live) live.BeforeWait = () => writer.Flush();
+            if (src is StdinByteSource live)
+            {
+                live.BeforeWait = () => writer.Flush();
+                if (output is PipeOutput pipe) live.OutputGone = () => pipe.ReaderGone;
+            }
             try
             {
                 outcome = await RawGrep.RunAsync(src, detected.BomLength, encoding, options, inv.Invert,

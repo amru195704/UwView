@@ -40,6 +40,12 @@ internal sealed class StdinByteSource : IByteSource
     /// <summary>次が届くのを待つ直前に呼ぶ（書きためた出力を流すため）。</summary>
     public Action? BeforeWait { get; set; }
 
+    /// <summary>出力の受け手がもういないか。次が届くのを待つ間、ときどき見る（いなければ <see cref="OutputClosedException"/>）。</summary>
+    public Func<bool>? OutputGone { get; set; }
+
+    /// <summary><see cref="OutputGone"/> を見る間隔。</summary>
+    private const int OutputCheckMs = 500;
+
     private void Produce(Stream input)
     {
         byte[] chunk = new byte[Chunk];
@@ -110,7 +116,12 @@ internal sealed class StdinByteSource : IByteSource
         {
             if (wait == TimeSpan.Zero) return false;
             BeforeWait?.Invoke();
-            if (!_ready.TryTake(out item, (int)Math.Ceiling(wait.TotalMilliseconds), _stop.Token)) return false;
+            if (wait == Timeout.InfiniteTimeSpan && OutputGone is not null)
+            {
+                while (!_ready.TryTake(out item, OutputCheckMs, _stop.Token))
+                    if (OutputGone()) throw new OutputClosedException(new IOException("the reader has closed the output"));
+            }
+            else if (!_ready.TryTake(out item, (int)Math.Ceiling(wait.TotalMilliseconds), _stop.Token)) return false;
         }
         if (item.Buffer is null)
         {

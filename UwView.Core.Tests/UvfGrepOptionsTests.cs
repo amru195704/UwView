@@ -267,6 +267,18 @@ public class UvfGrepOptionsTests : IDisposable
     }
 
     [Fact]
+    public async Task 次の行を待っている間に受け手がいなくなっても終わる()
+    {
+        var input = new LiveStream();
+        await using IByteSource source = new StdinByteSource(input, CancellationToken.None) { OutputGone = () => true };
+        input.Send("ERROR 1\n");   // 次は来ない
+        byte[] head = new byte[8];
+        Assert.Equal(8, await source.ReadAsync(0, head));
+        await Assert.ThrowsAsync<OutputClosedException>(() => source.ReadAsync(8, new byte[8]).AsTask()).WaitAsync(TimeSpan.FromSeconds(10));
+        input.End();
+    }
+
+    [Fact]
     public async Task 長すぎる行は画面の言語で断る()
     {
         byte[] text = Encoding.UTF8.GetBytes("ERROR" + new string('x', 70 << 20) + "\nERROR 2\n");
