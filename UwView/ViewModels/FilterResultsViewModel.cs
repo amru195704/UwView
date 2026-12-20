@@ -364,12 +364,14 @@ public sealed partial class FilterResultsViewModel : ObservableObject, IDisposab
         if (_session is not null)
         {
             _session.SearchUpdated -= OnSearchUpdated;
+            _session.SearchGrew -= OnSearchGrew;
             _session.BookmarksChanged -= OnBookmarksChanged;
         }
         _session = session;
         if (_session is not null)
         {
             _session.SearchUpdated += OnSearchUpdated;
+            _session.SearchGrew += OnSearchGrew;
             _session.BookmarksChanged += OnBookmarksChanged;
         }
         if (_resultSet is null) DocumentName = _session?.DisplayName ?? "";
@@ -452,6 +454,89 @@ public sealed partial class FilterResultsViewModel : ObservableObject, IDisposab
             _lastRebuild = now;
         }
         Rebuild();
+    }
+
+    // ── 末尾追従で当たりが増えたとき（v3.1.0）──
+
+    /// <summary>いまの作り直しが、追記で当たりが増えたためか（一覧が末尾を出していたら、末尾を追う）。</summary>
+    public bool IsGrowing { get; private set; }
+
+    private int _grownKept = int.MaxValue;                       // 写像の間に起きた増え方のうち、変わっていない当たりの最小の数
+    private TimeSpan _blockBuildTime;             // 前後付きの一覧を作るのに前回かかった時間
+
+    private void OnSearchGrew(object? sender, int kept)
+    {
+        if (_resultSet is not null || _session is not { } s) return;
+        _grownKept = Math.Min(_grownKept, kept);
+        if (ContextN > 0 && s.Document.IsIndexed)
+        {
+            // 前後付きで出しているなら、今の一覧を出したまま、増えた当たりの行番号だけを裏で調べて差し替える
+            //（全部調べ直すと、当たりが多いときに毎秒ちらつき、調べ終わらない）
+            if (_hitLines is { } known && s.SearchHits.Count >= known.Length)
+            {
+                UpdateHitInfo();
+                if (_mapCts is not null) return;      // 調べている途中: 終わるときに続きも調べる
+                var cts = _mapCts = new CancellationTokenSource();
+                _ = MapGrownAsync(s, s.Document, known, cts);
+                return;
+            }
+            // 最初の写像の途中: 止めずに、当たりだけの一覧を足しておく（写像は終わるときに続きも調べる）
+            if (_hitLines is null && _mapCts is not null) { RebuildGrown(); return; }
+        }
+        InvalidateLineMapping();
+        RebuildGrown();
+    }
+
+    private void RebuildGrown()
+    {
+        IsGrowing = true;
+        try { Rebuild(); }
+        finally { IsGrowing = false; }
+    }
+
+    private async Task MapGrownAsync(DocumentSession session, LineDocument doc, long[] known, CancellationTokenSource cts)
+    {
+        try
+        {
+            if (await CatchUpAsync(session, doc, known, cts) is not { } lines) return;
+            _hitLines = lines;
+            _mapCts = null;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            RebuildGrown();
+            _blockBuildTime = watch.Elapsed;
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException
+                                   or InvalidOperationException) { }
+        finally
+        {
+            if (ReferenceEquals(_mapCts, cts)) _mapCts = null;
+            cts.Dispose();
+        }
+    }
+
+    /// <summary>途中まで分かっている行番号に、増えた当たりの分を足す（足している間に増えた分も）。対象が替わったら null。</summary>
+    private async Task<long[]?> CatchUpAsync(DocumentSession session, LineDocument doc, long[] lines, CancellationTokenSource cts)
+    {
+        while (_grownKept != int.MaxValue || lines.Length != session.SearchHits.Count)
+        {
+            int kept = Math.Min(Math.Min(_grownKept, lines.Length), session.SearchHits.Count);
+            _grownKept = int.MaxValue;
+            var added = new long[session.SearchHits.Count - kept];
+            for (int i = 0; i < added.Length; i++) added[i] = session.SearchHits[kept + i];
+            await Task.Run(() =>
+            {
+                for (int i = 0; i < added.Length; i++)
+                {
+                    cts.Token.ThrowIfCancellationRequested();
+                    added[i] = doc.OffsetToLineIndex(added[i]);
+                }
+            }, cts.Token);
+            // 一覧を作るのに時間がかかるほど当たりが多いときは、間を空ける（画面を止めない）
+            if (_blockBuildTime > TimeSpan.FromMilliseconds(20)) await Task.Delay(_blockBuildTime * 10, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_mapCts, cts) || !ReferenceEquals(_session, session)) return null;
+            lines = [.. lines.AsSpan(0, kept), .. added];
+        }
+        return lines;
     }
 
     partial void OnContextNChanged(int value)
@@ -566,6 +651,7 @@ public sealed partial class FilterResultsViewModel : ObservableObject, IDisposab
     {
         CancelLineMapping();
         _hitLines = null;
+        _grownKept = int.MaxValue;
     }
 
     /// <summary>
@@ -609,7 +695,8 @@ public sealed partial class FilterResultsViewModel : ObservableObject, IDisposab
         try
         {
             var lines = new long[count];
-            var hits = session.SearchHits;
+            long[] hits = [.. session.SearchHits];   // 末尾追従で当たりが足されても読めるよう、写しを使う
+            _grownKept = int.MaxValue;
             if (OperatingSystem.IsBrowser())
             {
                 // WASM: 同期 Read は未取得チャンクを数え落とすので必ず async 経路
@@ -634,7 +721,9 @@ public sealed partial class FilterResultsViewModel : ObservableObject, IDisposab
                 }, cts.Token);
             }
             if (cts.IsCancellationRequested || !ReferenceEquals(_mapCts, cts)) return;
-            if (!ReferenceEquals(_session, session) || session.SearchHits.Count != count) return;
+            if (!ReferenceEquals(_session, session)) return;
+            if (!session.IsSearching && await CatchUpAsync(session, doc, lines, cts) is { } caughtUp) lines = caughtUp;
+            else return;
 
             _hitLines = lines;
             _mapCts = null;
@@ -841,6 +930,7 @@ public sealed partial class FilterResultsViewModel : ObservableObject, IDisposab
         if (_session is not null)
         {
             _session.SearchUpdated -= OnSearchUpdated;
+            _session.SearchGrew -= OnSearchGrew;
             _session.BookmarksChanged -= OnBookmarksChanged;
         }
         _session = null;

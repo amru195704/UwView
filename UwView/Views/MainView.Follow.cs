@@ -53,6 +53,7 @@ public partial class MainView
     private void WatchExternalChanges(DocumentSession session)
     {
         session.ExternalChangeDetected += OnExternalChangeDetected;
+        session.GrowSearch = true;
         session.StartWatch();
     }
 
@@ -75,11 +76,16 @@ public partial class MainView
         switch (FileFollow.Decide(change, session.IsTailing))
         {
             case FileFollow.Step.Reload:
-                bool searched = session.ActiveSearch is not null;
+                var search = session.ActiveSearch;
                 string path = session.FilePath;
-                if (ReloadActiveTab(follow: true) is null) { ShowChangeBanner(session); return; }
+                if (ReloadActiveTab(follow: true) is not { } fresh) { ShowChangeBanner(session); return; }
                 string text = FileFollow.Reloaded(change, path);
-                if (searched) text += (Ja ? "　" : "  ") + L["SearchAgainAfterReload"];
+                if (search is not null)
+                {
+                    // 同じ条件で新しいファイルを探し直し、続けて追記された分も足していく（v3.1.0）
+                    _ = fresh.Session.StartSearchAsync(search);
+                    text += (Ja ? "　" : "  ") + L["SearchedAgainAfterReload"];
+                }
                 ShowChangeBanner(text, canReload: false, FileFollow.ReloadedNoticeTime);
                 break;
             case FileFollow.Step.Banner or FileFollow.Step.Wait:

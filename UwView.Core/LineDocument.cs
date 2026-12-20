@@ -234,6 +234,37 @@ public sealed class LineDocument : IAsyncDisposable
         return text;
     }
 
+    /// <summary>
+    /// 1 行を、表示用の上限（8,192 文字）で切らずに読む（1 行を整形して見せる欄用。v3.1.0）。
+    /// <paramref name="maxBytes"/> を超える行は、そこまでを返して TooLong を true にする。読めなければ null。
+    /// </summary>
+    public async Task<(string Text, bool TooLong)?> ReadWholeLineAsync(long lineStart, int maxBytes, CancellationToken ct = default)
+    {
+        var sep = Separator;
+        var encoding = _encoding;
+        maxBytes -= maxBytes % sep.UnitSize;
+        byte[] bytes = new byte[(int)Math.Clamp(Length - lineStart, 0, Math.Min(maxBytes, 64 * 1024))];
+        int filled = 0, checkedTo = 0;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            int got = await ReadAtAsync(lineStart + filled, bytes.AsMemory(filled), ct);
+            if (got < bytes.Length - filled) return null;
+            filled += got;
+            int end = sep.IndexOfSeparator(bytes.AsSpan(0, filled), checkedTo);
+            checkedTo = filled - filled % sep.UnitSize;
+            bool last = lineStart + filled >= Length;
+            if (end < 0 && !last && filled < maxBytes)
+            {
+                Array.Resize(ref bytes, (int)Math.Min(Math.Min(maxBytes, filled * 4L), Length - lineStart));
+                continue;
+            }
+            var line = bytes.AsSpan(0, end < 0 ? filled : end);
+            if (sep.EndsWithCarriageReturn(line)) line = line[..^sep.UnitSize];
+            return (encoding.GetString(line), end < 0 && !last);
+        }
+    }
+
     /// <summary>非同期で buffer を埋める（読めた実バイト数を返す）。</summary>
     private async ValueTask<int> ReadAtAsync(long start, Memory<byte> buffer, CancellationToken ct)
     {

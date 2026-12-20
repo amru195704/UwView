@@ -306,6 +306,7 @@ public partial class MainView
         if (_multi is not { } set || set.ToOptions() is not { } options) return;
         var mine = set.Hits.Where(h => h.File == index).ToList();
         if (mine.Count == 0) return;
+        session.GrowSearch = false;   // 複数ファイルの結果の一部なので、追記されても足さない（一覧・件数と食い違う）
         session.AdoptSearchResults(options, mine.Select(h => h.Offset).ToArray(), set.Truncated,
                                    mine.Select(h => h.Line).ToArray());
         _multiAdopted.Add(session);

@@ -180,8 +180,10 @@ public sealed class DocumentSession : IAsyncDisposable
                                    IReadOnlyList<long>? hitLines = null)
     {
         CancelSearch();
+        ForgetGrowth();
         _searchHits.Clear();
         _searchHits.AddRange(hits);
+        RememberSearched(Source.Length);   // 受け渡しは、開いたときの長さと同じときだけ使われる
         SearchHitLines = hitLines is not null && hitLines.Count == hits.Count ? [.. hitLines] : null;
         ActiveSearch = options;
         SearchTruncated = truncated;
@@ -196,6 +198,7 @@ public sealed class DocumentSession : IAsyncDisposable
     public async Task StartSearchAsync(SearchOptions options)
     {
         CancelSearch();
+        ForgetGrowth();
         _searchCts = new CancellationTokenSource();
         var ct = _searchCts.Token;
 
@@ -284,6 +287,9 @@ public sealed class DocumentSession : IAsyncDisposable
             // 索引がまだなら、検索のついでに索引も作る（1回読みで両方。9.18修正 B-1）。
             // 別々に読むと 258GB で 459秒 × 2 になる。走行中の索引作成は止めて、こちらへ相乗りさせる
             var separator = LineSeparator.For(Document.Encoding, Document.Newline);
+            // 探した終わり。走査はこの後に測った長さまで読むので、これより短いことは無い
+            //（長く読んだ分は、続きを探すときに探し直して置き換える）
+            long searched = ScanSource.Length;
             if (!IsIndexed && Cli.RawGrep.CanCombineWithIndex(options, separator))
             {
                 CancelIndex();
@@ -299,6 +305,7 @@ public sealed class DocumentSession : IAsyncDisposable
                     ScanSource, Document.BomLength, Document.Encoding, options, batches, progress, ct, separator);
                 SearchTruncated = outcome.Truncated;
             }
+            if (ReferenceEquals(_searchCts, mine) && !ct.IsCancellationRequested) RememberSearched(searched);
         }
         catch (OperationCanceledException) { /* 中断: それまでのヒットは有効 */ }
         finally
@@ -326,14 +333,17 @@ public sealed class DocumentSession : IAsyncDisposable
                                                  IProgress<double> progress, CancellationToken ct)
     {
         var marks = new Cli.RawGrep.IndexMarks(Document.BlockLines);
+        // 長さは走査の前に 1 度だけ測る。後で測り直すと、走査の間に追記された分まで「数え終わった」ことになり、行番号がずれる
+        var scan = ScanSource;
+        long scanned = scan.Length;
         var batch = new List<long>(256);
-        long fileLength = Math.Max(1, ScanSource.Length - Document.BomLength);
+        long fileLength = Math.Max(1, scanned - Document.BomLength);
         long reported = 0;
 
         // 走査は必ず背景スレッドへ逃がす（SearchService と同じ）。
         // pread は同期で返るので、UI スレッドのまま回すと画面が固まる（9.19修正）
         var outcome = await Task.Run(() => Cli.RawGrep.RunAsync(
-            ScanSource, Document.BomLength, Document.Encoding, options, invert: false,
+            scan, Document.BomLength, Document.Encoding, options, invert: false,
             (_, lineStart, _) =>
             {
                 batch.Add(lineStart);
@@ -352,7 +362,7 @@ public sealed class DocumentSession : IAsyncDisposable
         if (!outcome.Truncated && !ct.IsCancellationRequested)
             AdoptIndex(SparseLineIndex.FromCheckpoints(Document.BomLength, Newline, Document.BlockLines,
                                                        marks.Marks, marks.NewlineCount, marks.LastByte,
-                                                       ScanSource.Length));
+                                                       scanned));
         return outcome.Truncated;
     }
 
@@ -361,12 +371,119 @@ public sealed class DocumentSession : IAsyncDisposable
     public void ClearSearch()
     {
         CancelSearch();
+        ForgetGrowth();
         _searchHits.Clear();
         ActiveSearch = null;
         SearchHighlightRegex = null;
         SearchTruncated = false;
         SearchProgress = 0;
         SearchUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ── 末尾追従中に、追記された分の当たりを足す（v3.1.0）──────────────
+
+    /// <summary>
+    /// 末尾追従で伸びた分も、今の検索の続きとして探すか（画面が決める。既定は探さない）。
+    /// 途中でやめた検索と、上限で打ち切った検索には足さない。
+    /// </summary>
+    public bool GrowSearch { get; set; }
+
+    /// <summary>
+    /// 追記された分を探し終えて <see cref="SearchHits"/> を直した（StartWatch 呼び出し元スレッドへマーシャル）。
+    /// 値は、前のまま変わっていない当たりの数（それより後ろが新しい）。<see cref="SearchUpdated"/> は起こさない。
+    /// </summary>
+    public event EventHandler<int>? SearchGrew;
+
+    private long _searchedTo = -1;             // 今の検索で探し終えた長さ（-1＝続きは探さない）
+    private int _searchSerial;                 // 検索が替わるたびに増える（前の検索の続きを足さないため）
+    private Encoding _searchedEncoding = Encoding.UTF8;
+    private CancellationTokenSource? _growCts;
+
+    private void ForgetGrowth()
+    {
+        Interlocked.Increment(ref _searchSerial);
+        Volatile.Write(ref _searchedTo, -1);
+        _growCts?.Cancel();
+    }
+
+    private void RememberSearched(long length)
+    {
+        _searchedEncoding = Document.Encoding;
+        Volatile.Write(ref _searchedTo, length);
+    }
+
+    /// <summary>
+    /// 探し終えた所から今の終わりまでを探す。書きかけだった最後の行は、その行頭から探し直して置き換える
+    ///（足すと 2 度数える。書き足されて当たらなくなることもある）。足したか直したら true。
+    /// </summary>
+    /// <param name="apply">当たりの列を直す処理を、画面のスレッドで行わせる。</param>
+    internal async Task<bool> GrowSearchAsync(Action<Action> apply, CancellationToken ct = default)
+    {
+        int serial = Volatile.Read(ref _searchSerial);
+        long from = Volatile.Read(ref _searchedTo), to = Source.Length;
+        if (!GrowSearch || from < 0 || from >= to || IsSearching || SearchTruncated
+            || ExternalChange is not FileChange.None || ActiveSearch is not { } options) return false;
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _growCts = cts;
+        try
+        {
+            if (serial != Volatile.Read(ref _searchSerial)) return false;
+            var separator = LineSeparator.For(_searchedEncoding, Document.Newline);
+            long start = LineStartAt(from, separator);
+            var found = new List<long>();
+            await SearchService.SearchFromAsync(Source, start, _searchedEncoding, options, found.AddRange, separator, cts.Token);
+
+            bool changed = false;
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            apply(() =>
+            {
+                try
+                {
+                    if (serial != _searchSerial || _disposed) return;
+                    int kept = LowerBound(start);
+                    _searchedTo = to;
+                    if (found.Count == 0 && kept == _searchHits.Count) return;
+                    long room = options.HitLimit - kept;
+                    if (found.Count >= room)
+                    {
+                        found.RemoveRange((int)room, found.Count - (int)room);
+                        SearchTruncated = true;
+                    }
+                    lock (_hitsLock)
+                    {
+                        _searchHits.RemoveRange(kept, _searchHits.Count - kept);
+                        _searchHits.AddRange(found);
+                    }
+                    SearchHitLines = null;   // 受け取った行番号は数が合わなくなる（索引から出す）
+                    changed = true;
+                    SearchGrew?.Invoke(this, kept);
+                }
+                finally { done.TrySetResult(); }
+            });
+            await done.Task;
+            return changed;
+        }
+        finally { _growCts = null; }
+    }
+
+    /// <summary><paramref name="end"/> のある行の頭（ちょうど行の終わりなら <paramref name="end"/> そのもの）。</summary>
+    private long LineStartAt(long end, LineSeparator separator)
+    {
+        int bom = Document.BomLength;
+        end = Math.Max(bom, end - (end - bom) % separator.UnitSize);   // 文字の途中まで書かれていたら、その文字から
+        byte[] buf = new byte[64 * 1024];
+        while (end > bom)
+        {
+            int size = (int)Math.Min(buf.Length, end - bom);
+            int got = 0;
+            while (got < size && Source.Read(end - size + got, buf.AsSpan(got, size - got)) is > 0 and var n) got += n;
+            if (got < size) return bom;                                // 読めない（切り詰められた）
+            int at = separator.LineStartBefore(buf.AsSpan(0, size), size);
+            if (at > 0) return end - size + at;
+            end -= size;
+        }
+        return bom;
     }
 
     /// <summary>fromOffset より後の最初のヒット（なければ null）。二分探索。</summary>
@@ -497,7 +614,16 @@ public sealed class DocumentSession : IAsyncDisposable
     /// </summary>
     public async Task<bool> PollTailAsync(CancellationToken ct = default)
     {
-        if (CheckExternalChange() is not FileChange.Grew || ExternalChange is not FileChange.None) return false;
+        var change = CheckExternalChange();
+        if (ExternalChange is not FileChange.None) return false;
+        // 検索しながら索引を作っている間に先に伸びていた分（追記が止まっても、数え残しのままにしない）
+        if (change is FileChange.None && Index is { } late && Source is LiveFileByteSource && late.FileLength < Source.Length)
+        {
+            long before = late.FileLength;
+            await late.ExtendAsync(Source, ct);
+            if (late.FileLength > before) { Document.OnSourceExtended(); return true; }
+        }
+        if (change is not FileChange.Grew) return false;
         if (Source is not LiveFileByteSource live || !live.TryExpand()) return false;
         if (Index is not null)
             await Index.ExtendAsync(Source, ct);
@@ -536,8 +662,15 @@ public sealed class DocumentSession : IAsyncDisposable
             else syncCtx.Post(_ => handler?.Invoke(this, EventArgs.Empty), null);
         }
 
+        void OnOwner(Action action)
+        {
+            if (syncCtx is null) action();
+            else syncCtx.Post(_ => action(), null);
+        }
+
         _ = Task.Run(async () =>
         {
+            var growing = Task.CompletedTask;
             try
             {
                 while (!ct.IsCancellationRequested)
@@ -545,7 +678,18 @@ public sealed class DocumentSession : IAsyncDisposable
                     await Task.Delay(intervalMs, ct);
                     var before = ExternalChange;
                     // 初期索引の構築中は伸ばさない（変化だけ見る）
-                    if (IsTailing && !IsIndexing) { if (await PollTailAsync(ct)) Raise(TailGrew); }
+                    if (IsTailing && !IsIndexing)
+                    {
+                        if (await PollTailAsync(ct)) Raise(TailGrew);
+                        // 追記が大量でも画面の追従を待たせないよう、探すのは別に走らせる（前のが終わるまで次は始めない）
+                        if (GrowSearch && growing.IsCompleted)
+                            growing = Task.Run(async () =>
+                            {
+                                try { await GrowSearchAsync(OnOwner, ct); }
+                                catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or IOException
+                                                               or System.Text.RegularExpressions.RegexMatchTimeoutException) { }
+                            }, ct);
+                    }
                     else CheckExternalChange();
                     if (ExternalChange != before) Raise(ExternalChangeDetected);
                 }
@@ -570,6 +714,7 @@ public sealed class DocumentSession : IAsyncDisposable
         _disposed = true;
         _cts?.Cancel();
         _searchCts?.Cancel();
+        ForgetGrowth();
         _tailCts?.Cancel();
         if (_scanSource is { } scan) { _scanSource = null; await scan.DisposeAsync(); }   // 通し読み用の pread
         await Document.DisposeAsync(); // Source も解放（mmap アンマップ＝ファイルロック解除）

@@ -348,6 +348,20 @@
   <data name="FollowReloadedTruncated" xml:space="preserve"><value>{0} が切り詰められたので読み直しました</value></data>
   <data name="FollowReloadedRewritten" xml:space="preserve"><value>{0} が作り直されたので読み直しました</value></data>
   <data name="FollowReopened" xml:space="preserve"><value>新しい {0} を開き直して追従しています</value></data>
+  <data name="SearchedAgainAfterReload" xml:space="preserve"><value>同じ条件で検索し直しました</value></data>
+  <data name="LinePaneName" xml:space="preserve"><value>1 行を全部見る</value></data>
+  <data name="LinePaneTip" xml:space="preserve"><value>1 行を全部見る（押した行を下の欄に折り返して出す。JSON・XML は字下げする。ファイルは変えない）</value></data>
+  <data name="LinePaneLine" xml:space="preserve"><value>{0} 行目</value></data>
+  <data name="LinePaneChars" xml:space="preserve"><value>{0} 文字</value></data>
+  <data name="LinePaneJson" xml:space="preserve"><value>JSON（字下げして表示）</value></data>
+  <data name="LinePaneXml" xml:space="preserve"><value>XML（字下げして表示）</value></data>
+  <data name="LinePaneText" xml:space="preserve"><value>元の文のまま</value></data>
+  <data name="LinePaneTooLong" xml:space="preserve"><value>この行は {0} MB を超えるので、先頭の {0} MB だけを元の文のまま出しています</value></data>
+  <data name="LinePaneUnreadable" xml:space="preserve"><value>この行を読めませんでした</value></data>
+  <data name="LinePaneReading" xml:space="preserve"><value>読んでいます…</value></data>
+  <data name="LinePaneCopy" xml:space="preserve"><value>コピー</value></data>
+  <data name="LinePaneCopyTip" xml:space="preserve"><value>ここに出ている全部をコピーする（折り返しの改行は入れない）</value></data>
+  <data name="LinePaneClose" xml:space="preserve"><value>この欄を閉じる</value></data>
   <data name="SearchAgainAfterReload" xml:space="preserve"><value>ファイルが読み直されたので、検索し直してください</value></data>
   <data name="BannerReload" xml:space="preserve"><value>読み直す</value></data>
   <data name="BannerReloadTip" xml:space="preserve"><value>ファイルを開き直して、今の中身を見る（F5 と同じ）</value></data>

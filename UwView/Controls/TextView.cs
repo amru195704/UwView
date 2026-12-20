@@ -602,6 +602,21 @@ public class TextView : Control
         JumpToOffset((long)(_session.Document.Length * Math.Clamp(pct, 0, 1)));
     }
 
+    /// <summary>その位置に出している行の行頭オフセット（行の無い所なら null）。</summary>
+    public long? LineStartAt(Point p)
+    {
+        if (_session is null || p.Y < 0 || p.Y > Bounds.Height) return null;
+        int row = (int)Math.Max(0, Math.Floor((p.Y - Padding) / LineHeight));
+        var doc = _session.Document;
+        if (FilterOn)
+            return _session.FilterTopHitIndex + row is var hit && hit < _session.SearchHits.Count ? _session.SearchHits[hit] : null;
+        if (_session.Mode == ViewMode.Line && _session.Index is { } index)
+            return _session.TopLine + row < index.TotalLines ? doc.LineStartOffset(_session.TopLine + row) : null;
+        long at = _session.TopByteOffset;
+        for (int i = 0; i < row && at < doc.Length; i++) at = doc.NextLineStart(at);
+        return at < doc.Length ? at : null;
+    }
+
     /// <summary>現在の先頭表示位置のバイトオフセット（検索・ブックマークの次へ/前への基準）。</summary>
     public long CurrentOffset
     {

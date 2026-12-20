@@ -34,6 +34,7 @@ public partial class MainView : UserControl
         TextView.AttachScrollBar(VScroll);
         TextView.AttachHScrollBar(HScroll);
         TextView.StateChanged += (_, _) => UpdateStatus();
+        LinePane.Attach(BodyGrid, TextView, LinePaneToggle);
 
         WatchOwnerClosed();
 
@@ -205,6 +206,7 @@ public partial class MainView : UserControl
         {
             _statusSession.IndexProgressChanged -= OnActiveIndexProgress;
             _statusSession.SearchUpdated -= OnSearchUpdated;
+            _statusSession.SearchGrew -= OnSearchGrew;
             _statusSession.TailGrew -= OnTailGrew;
             _statusSession.BookmarksChanged -= OnBookmarksChanged;
             if (_statusSession.Source is INotifyDataArrived oldNotify)
@@ -220,6 +222,7 @@ public partial class MainView : UserControl
         {
             _statusSession.IndexProgressChanged += OnActiveIndexProgress;
             _statusSession.SearchUpdated += OnSearchUpdated;
+            _statusSession.SearchGrew += OnSearchGrew;
             _statusSession.TailGrew += OnTailGrew;
             _statusSession.BookmarksChanged += OnBookmarksChanged;
             // Blob 等の async I/O 実装: 裏でチャンクが届いたら再描画（WASM 用）
@@ -281,6 +284,7 @@ public partial class MainView : UserControl
         PushSearchHistory(text); // Ver1.1-A: 検索履歴に追加
 
         var session = tab.Session;
+        session.GrowSearch = true;   // 1 本のファイルの検索なので、末尾追従中は追記された分も探す
         var task = _searchTask = BeginTaskProgress(
             Ja ? $"検索: {text}" : $"Search: {text}",
             () => (session.SearchProgress,
@@ -695,6 +699,13 @@ public partial class MainView : UserControl
         TextView.GoToEnd();
         Minimap.InvalidateVisual();
         UpdateStatus();
+    }
+
+    /// <summary>追記された分に当たりがあった: 件数とミニマップに足す（結果一覧は自分で足す）。</summary>
+    private void OnSearchGrew(object? sender, int kept)
+    {
+        UpdateSearchInfo();
+        Minimap.InvalidateVisual();
     }
 
     private void OnSearchUpdated(object? sender, EventArgs e)

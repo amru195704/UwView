@@ -74,6 +74,15 @@ public partial class FilterResultsView : UserControl
 
         RowList.AttachScrollBar(RowScroll);
         RowList.AttachHScrollBar(RowHScroll);
+        RowList.ScrollChanged += (_, _) =>
+        {
+            int rows = RowList.VisibleRows;
+            bool shrank = rows < _visibleRows;
+            _visibleRows = rows;
+            // 末尾を追っている間に横スクロールバーが出て 1 行減っても、最後の行を隠さない
+            if (_following && _atEnd && shrank) { RowList.TopRow = int.MaxValue; return; }
+            _atEnd = RowList.TopRow + rows >= RowList.Count;
+        };
         RowList.Rows = _vm.Rows;
         RowList.RowActivated += row => _vm.Jump(row);
         RowList.CursorChanged += row => _vm.OnCursor(row);
@@ -175,8 +184,18 @@ public partial class FilterResultsView : UserControl
         if (e.PropertyName == nameof(FilterResultsViewModel.DocumentName))
             UpdateTitle();
         else if (e.PropertyName == nameof(FilterResultsViewModel.Rows))
+        {
+            // 追記で当たりが増えたとき: 末尾を出していたら末尾を追う。上を見ているときは動かさない
+            _following = _vm.IsGrowing && _atEnd;
             RowList.Rows = _vm.Rows;
+            if (_following) { RowList.TopRow = int.MaxValue; _atEnd = true; }
+        }
     }
+
+    /// <summary>一覧が末尾の行まで出しているか（行が増える前に見た答えを使う）。</summary>
+    private bool _atEnd = true;
+    private bool _following;
+    private int _visibleRows;
 
     private void UpdateTitle()
     {

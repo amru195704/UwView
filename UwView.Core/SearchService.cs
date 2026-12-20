@@ -88,8 +88,14 @@ public static class SearchService
         PreparedSearch? prepared = null)
         => Task.Run(() => SearchCore(src, bomLength, encoding, options, hitBatches, progress, ct, separator, prepared), ct);
 
+    /// <summary>途中の行頭から終わりまでを探す（末尾追従で伸びた分だけを探す）。判定は <see cref="SearchAsync"/> と同じ。</summary>
+    internal static Task<SearchOutcome> SearchFromAsync(
+        IByteSource src, long lineStart, Encoding encoding, SearchOptions options,
+        Action<IReadOnlyList<long>> hitBatches, LineSeparator separator, CancellationToken ct)
+        => Task.Run(() => SearchCore(src, lineStart, encoding, options, hitBatches, null, ct, separator, null), ct);
+
     private static async Task<SearchOutcome> SearchCore(
-        IByteSource src, int bomLength, Encoding encoding, SearchOptions options,
+        IByteSource src, long bomLength, Encoding encoding, SearchOptions options,
         Action<IReadOnlyList<long>>? hitBatches, IProgress<double>? progress, CancellationToken ct,
         LineSeparator? separator, PreparedSearch? prepared)
     {

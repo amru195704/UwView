@@ -149,6 +149,10 @@
                 <Button x:Name="HighlighterButton" Classes="icon" ToolTip.Tip="{loc:Localize HighlighterTip}">
                     <Image RenderOptions.BitmapInterpolationMode="HighQuality" Source="{DynamicResource Icon_highlighter}" />
                 </Button>
+                <ToggleButton x:Name="LinePaneToggle" Classes="icon" ToolTip.Tip="{loc:Localize LinePaneTip}"
+                              AutomationProperties.Name="{loc:Localize LinePaneName}">
+                    <TextBlock Text="{}{ }" FontSize="16" FontWeight="Bold" MinWidth="26" TextAlignment="Center" Foreground="{DynamicResource Uv_Text}" />
+                </ToggleButton>
                 <Button x:Name="CommandLineButton" Classes="icon" ToolTip.Tip="{loc:Localize TipCmdButton}">
                     <Image RenderOptions.BitmapInterpolationMode="HighQuality" Source="{DynamicResource Icon_terminal}" />
                 </Button>
@@ -265,7 +269,7 @@
         <!-- 本文 + ミニマップ + 縦スクロールバー（＋ 未オープン時のスタート画面） -->
         <Panel>
             <!-- 2行目に横スクロールバー（本文の幅ぶんだけ。ミニマップ・縦バーの下には置かない） -->
-            <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,*,Auto">
+            <Grid x:Name="BodyGrid" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,*,Auto">
                 <!-- 外での変化の帯（切り詰め・作り直し・ローテーション・削除。v1.8.2 extFS E-0） -->
                 <Border x:Name="ChangeBanner" Grid.Row="0" Grid.ColumnSpan="3" IsVisible="False"
                         Background="{DynamicResource Uv_FFF4CE}" BorderBrush="{DynamicResource Uv_E0B000}" BorderThickness="0,0,0,1" Padding="10,4">
