@@ -260,8 +260,7 @@ public partial class MainView
     }
 
     /// <summary>
-    /// 番号 index のファイルをタブで開く（まだ組には入れない）。圧縮ファイルは確認を出さずに既定の方法で開く
-    /// （隣に展開して開く。展開済みで元より新しければそれを開く §4.4）。開いたら、その中の当たりを取り込む。
+    /// 番号 index のファイルをタブで開く（まだ組には入れない）。開いたら、その中の当たりを取り込む。
     /// </summary>
     private async Task<DocumentTabViewModel?> OpenMultiTabAsync(int index, CancellationToken ct)
     {
@@ -278,12 +277,15 @@ public partial class MainView
             return null;
         }
 
-        // Word・Excel・PDF は取り出した文字（コマンドと同じ取り出し方なので、行番号と当たりの位置がそのまま合う。v1.8.3.2）
-        string path = OfficeDocumentFile.Probe(file.Path) is { IsDocument: true } office
-            ? await ExtractOfficeAsync(file.Path, office.Kind, ct) ?? ""
-            : file.Kind == CompressedKind.None ? file.Path : await ExpandForMultiAsync(file, ct) ?? "";
-        if (path.Length == 0 || ct.IsCancellationRequested || _ownerClosed) return null;
-        if (UwView.App.DocumentOpener.OpenLocalPath(path) is not { } session) return null;
+        // このアプリで開けない形式は、コマンドが断っているのでここには来ない。来ても文字化けしたまま開かない
+        var unavailable = new List<string>();
+        if (await CannotOpenAsync(file.Path, unavailable))
+        {
+            await TellUnavailableAsync(unavailable);
+            return null;
+        }
+        if (ct.IsCancellationRequested || _ownerClosed) return null;
+        if (UwView.App.DocumentOpener.OpenLocalPath(file.Path) is not { } session) return null;
         var tab = AddSessions([session]);
         if (tab is null) return null;
 
@@ -307,51 +309,6 @@ public partial class MainView
         session.AdoptSearchResults(options, mine.Select(h => h.Offset).ToArray(), set.Truncated,
                                    mine.Select(h => h.Line).ToArray());
         _multiAdopted.Add(session);
-    }
-
-    /// <summary>圧縮ファイルを隣に展開する（確認は出さない）。展開済みで元より新しければそれを使う。</summary>
-    private async Task<string?> ExpandForMultiAsync(MultiHandoffFile file, CancellationToken ct)
-    {
-        string dst = file.Kind == CompressedKind.Gzip
-            ? CompressedInput.DerivePlainPath(file.Path)
-            : CompressedFormats.PlainPath(file.Path, file.Kind);
-        if (File.Exists(dst) && File.GetLastWriteTimeUtc(dst) >= File.GetLastWriteTimeUtc(file.Path)) return dst;
-
-        string name = Path.GetFileName(file.Path);
-        // 中身が UTF-32 なら展開する前に断る（検査課 2026-10-24 §4-3）
-        if (await Utf32Rejected.CompressedIsUtf32Async(file.Path, file.Kind))
-        {
-            await NoticeAsync(Utf32Rejected.Message(name, Ja));
-            return null;
-        }
-
-        if (_ownerClosed) return null;
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        double fraction = 0;
-        var task = BeginTaskProgress(
-            Ja ? $"展開: {name}" : $"Expanding: {name}",
-            () => (fraction, Ja ? "圧縮側の読み進み" : "read from the compressed file"),
-            onCancel: linked.Cancel);
-        try
-        {
-            await CompressedInput.ExpandAsync(file.Path, file.Kind, dst,
-                new Progress<double>(f => fraction = f), linked.Token);
-            EndTaskProgress(task, null);
-            return dst;
-        }
-        catch (OperationCanceledException)
-        {
-            EndTaskProgress(task, null);
-            return null;
-        }
-        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
-        {
-            EndTaskProgress(task, null);
-            await NoticeAsync(Ja ? $"{name} を展開できませんでした。\n{e.Message}"
-                                 : $"Could not expand {name}.\n{e.Message}");
-            return null;
-        }
-        finally { EndTaskProgress(task, null); }   // 思わぬ失敗でも、実行中のダイアログを残さない
     }
 
     /// <summary>閉じたタブを組から外す（数え直して、一覧の印を直す）。</summary>

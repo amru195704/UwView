@@ -91,7 +91,7 @@ internal sealed class CompressedStreamByteSource : IByteSource
             using (var gz = _office != OfficeKind.None
                        ? Documents.OfficeText.OpenStream(_path, _office, _officeRaw)
                        : _kind == CompressedKind.Gzip
-                       ? GzipDecoder.Open(file!, out verified)
+                       ? FormatReaders.OpenCompressed(file!, _kind, _path, _threads, out verified)
                        : CompressedFormats.Open(file!, _kind, _path, _threads))
             {
                 // lz4 は塊（最大 4MB）ごと受けられる器にする。小さいと liblz4 が内部で展開してから写し直す

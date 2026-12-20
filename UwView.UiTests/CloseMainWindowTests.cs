@@ -22,8 +22,6 @@ public class CloseMainWindowTests : IDisposable
 
     public void Dispose()
     {
-        CompressedOpenDialog.AskOverride = null;
-        CompressedOpenDialog.NoticeOverride = null;
         UiHarness.ForgetProgressWindow();
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
@@ -35,14 +33,6 @@ public class CloseMainWindowTests : IDisposable
     {
         string path = Path.Combine(_dir, name);
         File.WriteAllText(path, Text(lines));
-        return path;
-    }
-
-    private string WriteGz(string name, int lines = 20_000)
-    {
-        string path = Path.Combine(_dir, name);
-        using var z = new GZipStream(File.Create(path), CompressionLevel.Fastest);
-        z.Write(Encoding.UTF8.GetBytes(Text(lines)));
         return path;
     }
 
@@ -200,60 +190,6 @@ public class CloseMainWindowTests : IDisposable
         await UiHarness.WaitSearchDone(vm.ActiveTab!.Session);
         await UiHarness.Pump();
         Assert.Equal("18,000 件見つかりました", next.CountText);
-    }
-
-    // ── 圧縮の展開 ──
-
-    private async Task<(MainWindow Window, MainViewModel Vm, string Gz, Task Opening)> ExpandingAsync()
-    {
-        CompressedOpenDialog.AskOverride = (_, _) => Task.FromResult(CompressedOpenMethod.Expand);
-        var (window, view, vm) = UiHarness.OpenMainWindow();
-        string gz = WriteGz("c.log.gz", 200_000);
-        var opening = view.OpenPathsAsync([gz]);
-        var wait = System.Diagnostics.Stopwatch.StartNew();
-        while (EditProgressWindow.Current is null && wait.Elapsed.TotalSeconds < 10) { await Task.Delay(1); }
-        Assert.NotNull(EditProgressWindow.Current);
-        Assert.False(opening.IsCompleted);
-        return (window, vm, gz, opening);
-    }
-
-    [AvaloniaFact]
-    public async Task 展開の途中で本体だけ閉じると最後まで書いてから窓が閉じる()
-    {
-        var (window, vm, gz, opening) = await ExpandingAsync();
-        window.Close();
-        await Gone("展開の窓が閉じる");
-        await opening;
-        Assert.Equal(Text(200_000), File.ReadAllText(CompressedInput.DerivePlainPath(gz)));
-        Assert.Empty(vm.Tabs);                           // 閉じた本体に新しいタブを作らない
-    }
-
-    [AvaloniaFact]
-    public async Task 展開の途中で終了すると書きかけを残さない()
-    {
-        var (window, _, gz, opening) = await ExpandingAsync();
-        Close(window, quit: true);
-        await Gone("展開の窓が閉じる");
-        await opening;
-        Assert.Equal([gz], Directory.GetFiles(_dir));
-    }
-
-    [AvaloniaFact]
-    public async Task 書けないフォルダーの展開は理由を出して窓が終わる()
-    {
-        if (OperatingSystem.IsWindows()) return;
-        CompressedOpenDialog.AskOverride = (_, _) => Task.FromResult(CompressedOpenMethod.Expand);
-        var notices = new List<string>();
-        CompressedOpenDialog.NoticeOverride = notices.Add;
-        var (window, view, _) = UiHarness.OpenMainWindow();
-        string gz = WriteGz("c.log.gz");
-        File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-
-        await view.OpenPathsAsync([gz]);
-        await UiHarness.Pump();
-        Assert.Contains("展開できませんでした", Assert.Single(notices));
-        window.Close();
-        await Gone("失敗した窓が閉じる");
     }
 
     // ── ファイルへの保存 ──

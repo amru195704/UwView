@@ -77,7 +77,7 @@ public sealed class CommandLineDialog : Window
         pick.Click += async (_, _) => await PickFolderAsync();
         var folderRow = Row(L["CmdBaseFolder"], _baseFolder, pick);
 
-        _filePattern = new TextBox { Name = "CmdFilePattern", FontFamily = Mono, PlaceholderText = "**/*.log,old/*.gz" };
+        _filePattern = new TextBox { Name = "CmdFilePattern", FontFamily = Mono, PlaceholderText = "**/*.log,old/*.txt" };
         _filePattern.TextChanged += (_, _) => vm.FilePattern = _filePattern.Text ?? "";
         _searchPattern = new TextBox { Name = "CmdSearchPattern", FontFamily = Mono, PlaceholderText = "ERROR -i" };
         _searchPattern.TextChanged += (_, _) => vm.SearchPattern = _searchPattern.Text ?? "";

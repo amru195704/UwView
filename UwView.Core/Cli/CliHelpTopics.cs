@@ -38,7 +38,7 @@ public static class CliHelpTopics
               *     任意の文字の並び（フォルダーの区切り / はまたがない）
               ?     任意の1文字
               **    フォルダーを何段でも（0段も含む）
-              {a,b} a か b（例 '**/*.{txt,log}'）。入れ子・空の選択肢（{,.gz}）も書けます。1つの指定から1,000通りまで
+              {a,b} a か b（例 '**/*.{txt,log}'）。入れ子・空の選択肢（{,.1}）も書けます。1つの指定から1,000通りまで
               [ ] は使えません（文字どおりの名前として扱います）
 
             例
@@ -49,9 +49,8 @@ public static class CliHelpTopics
               'logs/**/*.log'      logs 以下すべての .log
               'logs/**'            logs 以下のすべてのファイル
               '**/2026-09/*.log'   どこかにある 2026-09 フォルダーの直下の .log
-              'app.log,app.log.*.gz'  平文と gz を混ぜて
               '**/*.{txt,log}'     今のフォルダー以下すべての .txt と .log
-              'app.log{,.*.gz}'    app.log と app.log.*.gz（'app.log,app.log.*.gz' と同じ）
+              'app.log{,.*}'       app.log と app.log.1 など（'app.log,app.log.*' と同じ）
               'logs/2026-{09,10}/*.log'  logs/2026-09 と logs/2026-10 の .log
 
             決まりごと
@@ -93,7 +92,7 @@ public static class CliHelpTopics
               *     any run of characters (does not cross the folder separator /)
               ?     any single character
               **    any number of folders (including none)
-              {a,b} a or b (e.g. '**/*.{txt,log}'). Nesting and empty choices ({,.gz}) are allowed; up to 1,000 combinations per item
+              {a,b} a or b (e.g. '**/*.{txt,log}'). Nesting and empty choices ({,.1}) are allowed; up to 1,000 combinations per item
               [ ] is not a wildcard (it is taken as part of the name)
 
             Examples
@@ -104,9 +103,8 @@ public static class CliHelpTopics
               'logs/**/*.log'      every .log file under logs
               'logs/**'            every file under logs
               '**/2026-09/*.log'   .log files directly in any folder named 2026-09
-              'app.log,app.log.*.gz'  plain and gz files mixed
               '**/*.{txt,log}'     every .txt and .log file here and below
-              'app.log{,.*.gz}'    app.log and app.log.*.gz (same as 'app.log,app.log.*.gz')
+              'app.log{,.*}'       app.log and app.log.1 etc. (same as 'app.log,app.log.*')
               'logs/2026-{09,10}/*.log'  .log files in logs/2026-09 and logs/2026-10
 
             Rules

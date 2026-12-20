@@ -110,7 +110,6 @@ public partial class MainView : UserControl
         PrevBookmarkButton.Click += (_, _) => GoToBookmark(next: false);
         AttachShortcuts();
         AttachChangeBanner();
-        StartOriginalWatch();
 
         // リアルタイム Tail（§11-③）
         TailToggle.IsCheckedChanged += (_, _) =>
@@ -775,8 +774,7 @@ public partial class MainView : UserControl
         var top = TopLevel.GetTopLevel(this);
         if (top is null) return;
 
-        // 圧縮ファイル（.gz/.zip）は開き方を選ばせる必要があるので、
-        // パスが取れる head ではパスで受け取ってから分岐する
+        // 開けない形式は理由を知らせるので、パスが取れる head ではパスで受け取る
         if (App.DocumentOpener.SupportsPathPicking)
         {
             var paths = await App.DocumentOpener.PickPathsAsync(top);
@@ -789,18 +787,6 @@ public partial class MainView : UserControl
         foreach (var name in Utf32Rejected.TakePending())   // Web 版で断った UTF-32
             await NoticeAsync(Utf32Rejected.Message(name, Ja));
     }
-
-    // ── 圧縮ファイルを開く ──
-    //
-    // gz/zip は「展開してから開く」か、差し込まれた変換で開くかを選ばせる。
-    // 展開は基本機能——gunzip してから開く手作業を1クリックにするのが値打ち。
-
-    /// <summary>
-    /// 「変換して開く」の処理（呼び手が起動時に差し込む）。
-    /// 戻り値は開いたタブ（失敗・中止なら null）。null のままなら選択肢はグレーアウト。
-    /// </summary>
-    public static Func<MainView, string, CompressedKind, Task<DocumentTabViewModel?>>? ConvertAndOpenHandler { get; set; }
-
 
     /// <summary>起動のときに開いている途中のファイル。同じ物が OS の合図で後から届いても、もう 1 つ開かない。</summary>
     private readonly System.Collections.Generic.List<string> _startupOpening = [];
@@ -836,142 +822,53 @@ public partial class MainView : UserControl
         else if (already is not null) _vm.ActiveTab = already;
     }
 
-    /// <summary>パスをまとめて開く。圧縮ファイルは方式を尋ねてから開く。</summary>
+    /// <summary>パスをまとめて開く。圧縮・Word・Excel・PDF は開かず、最後にまとめて 1 回だけ知らせる（v3.1.0）。</summary>
     public async Task OpenPathsAsync(System.Collections.Generic.IReadOnlyList<string> paths)
     {
         DocumentTabViewModel? last = null;
+        var unavailable = new System.Collections.Generic.List<string>();
         foreach (string path in paths)
         {
             if (_ownerClosed) return;   // 前のファイルを開いている間に、本体の窓が閉じた
-            // Word・Excel・PDF は文字を取り出して開く（v1.8.3.2。それまでは断っていた）。
-            // .docx・.xlsx は中身が zip なので、zip の判定より先に見る
-            if (OfficeDocumentFile.Probe(path) is { IsOffice: true } office)
-            {
-                last = await OpenOfficeAsync(path, office) ?? last;
-                continue;
-            }
-
-            var probe = CompressedInput.Probe(path);
-
-            if (probe.IsRejected)
-            {
-                // 黙って失敗させない。理由を出して次へ
-                await NoticeAsync(CompressedOpenDialog.RejectMessage(probe.Reject,
-                    System.IO.Path.GetFileName(path), CompressedFormats.NameOf(path)));
-                continue;
-            }
-
-            if (probe.Kind == CompressedKind.Zip)
-            {
-                // zip は工程B（エントリ選択）まで開かない。gz の展開に入れると「壊れています」になる
-                await NoticeAsync(CompressedOpenDialog.ZipNotSupportedMessage(
-                    System.IO.Path.GetFileName(path)));
-                continue;
-            }
-
-            last = probe.IsCompressed
-                ? await OpenCompressedAsync(path, probe.Kind) ?? last
-                : OpenPath(path) ?? last;
+            if (await CannotOpenAsync(path, unavailable)) continue;
+            last = OpenPath(path) ?? last;
         }
         if (last is not null && _vm is not null) _vm.ActiveTab = last;
+        await TellUnavailableAsync(unavailable);
     }
 
-    private async Task<DocumentTabViewModel?> OpenCompressedAsync(string path, CompressedKind kind)
+    /// <summary>
+    /// このアプリで開けないファイルか。読む部品が無い形式は <paramref name="unavailable"/> に足し（後でまとめて知らせる）、
+    /// ほかの理由はその場で知らせる。文字化けしたまま開かないよう、<see cref="OpenPath"/> の前に必ず通す。
+    /// </summary>
+    private async Task<bool> CannotOpenAsync(string path, System.Collections.Generic.List<string> unavailable)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return null;   // ブラウザ版は対象外
         string name = System.IO.Path.GetFileName(path);
-
-        // 中身が UTF-32 なら、開き方を尋ねる前・展開する前に断る（頭だけを展開して見る。検査課 2026-10-24 §4-3）
-        if (await Utf32Rejected.CompressedIsUtf32Async(path, kind))
+        // .docx・.xlsx は中身が zip なので、zip の判定より先に見る
+        var office = OfficeDocumentFile.Probe(path);
+        if (office.IsOffice)
         {
-            await NoticeAsync(Utf32Rejected.Message(name, Ja));
-            return null;
+            if (office.Reject == OfficeReject.Unavailable) unavailable.Add(path);
+            else await NoticeAsync(OfficeDocumentFile.RejectText(office.Reject, name, Ja));
+            return true;
         }
-
-        var method = await CompressedOpenDialog.AskAsync(owner, name, kind);
-        if (method == CompressedOpenMethod.Cancel) return null;
-
-        if (method == CompressedOpenMethod.Convert)
-            return ConvertAndOpenHandler is null ? null : await ConvertAndOpenHandler(this, path, kind);
-
-        return await ExpandAndOpenAsync(owner, path, name, kind);
+        var probe = CompressedInput.Probe(path);
+        if (probe.Reject == CompressedReject.Unavailable) unavailable.Add(path);
+        else if (probe.IsRejected) await NoticeAsync(CannotOpenNotice.Text(probe.Reject, name));
+        else if (probe.Kind == CompressedKind.Zip) await NoticeAsync(CannotOpenNotice.Zip(name));
+        else return false;
+        return true;
     }
 
-    /// <summary>圧縮（gz・bz2・xz・lzma・zstd）を平文に展開してから通常オープンする（§2A）。</summary>
-    private async Task<DocumentTabViewModel?> ExpandAndOpenAsync(Window owner, string path, string name, CompressedKind kind)
-    {
-        string dst = kind == CompressedKind.Gzip
-            ? CompressedInput.DerivePlainPath(path)
-            : CompressedFormats.PlainPath(path, kind);
-
-        // 既に同名の平文がある: 開き直すか展開し直すかを尋ねる（勝手に上書きしない）
-        if (System.IO.File.Exists(dst))
-        {
-            bool reuse = await ConfirmDialog.AskAsync(owner,
-                Ja ? "展開済みのファイルがあります" : "An expanded file already exists",
-                Ja ? $"{System.IO.Path.GetFileName(dst)} が既にあります。そちらを開きますか？"
-                   : $"{System.IO.Path.GetFileName(dst)} already exists. Open it instead?",
-                Ja ? "それを開く" : "Open it",
-                Ja ? "展開し直す" : "Expand again");
-            if (reuse) return OpenPath(dst);
-        }
-
-        // 空き容量の事前チェック。展開後サイズは事前に分からない（gzip の ISIZE は
-        // 4GB 超で mod 2^32 になるため使えない）ので、圧縮サイズ×4 を目安にする
-        long guess = CompressedInput.GuessPlainSize(path);
-        if (CompressedInput.FreeSpaceFor(dst) is { } free && guess > 0 && free < guess)
-        {
-            bool go = await ConfirmDialog.AskAsync(owner,
-                Ja ? "空き容量が足りないかもしれません" : "Disk space may be short",
-                CompressedOpenDialog.LowSpaceMessage(guess, free),
-                Ja ? "続ける" : "Continue", Ja ? "やめる" : "Cancel");
-            if (!go) return null;
-        }
-
-        if (await OwnerClosedAsync()) return null;   // 確認の窓を出したまま終了した
-
-        using var cts = new System.Threading.CancellationTokenSource();
-        double fraction = 0;
-        var task = BeginTaskProgress(
-            Ja ? $"展開: {name}" : $"Expanding: {name}",
-            () => (fraction, Ja ? "圧縮側の読み進み" : "read from the compressed file"),
-            onCancel: cts.Cancel);
-
-        try
-        {
-            long written = await CompressedInput.ExpandAsync(path, kind, dst,
-                new Progress<double>(f => fraction = f), cts.Token);
-            EndTaskProgress(task, Ja ? $"{written:N0} バイトに展開しました"
-                               : $"Expanded to {written:N0} bytes");
-            return OpenPath(dst);
-        }
-        catch (OperationCanceledException)
-        {
-            EndTaskProgress(task, Ja ? "中止しました" : "Cancelled");
-            return null;
-        }
-        catch (InvalidDataException)
-        {
-            EndTaskProgress(task, Ja ? "最後まで読めませんでした" : "Could not read to the end");
-            await NoticeAsync(CompressedOpenDialog.CorruptAfterExpandMessage(name, CompressedFormats.Name(kind)));
-            return null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            EndTaskProgress(task, Ja ? "書き込みに失敗しました" : "Write failed");
-            await NoticeAsync(Ja
-                ? $"{name} を展開できませんでした（ディスクの空き容量不足かもしれません）。\n{ex.Message}"
-                : $"Could not expand {name} (the disk may be full).\n{ex.Message}");
-            return null;
-        }
-        finally { EndTaskProgress(task, null); }   // 思わぬ失敗でも、実行中のダイアログを残さない
-    }
+    /// <summary>読む部品が無くて開かなかったファイルを、1 つの知らせにまとめる。</summary>
+    private Task TellUnavailableAsync(System.Collections.Generic.List<string> paths)
+        => paths.Count == 0 ? Task.CompletedTask : NoticeAsync(FormatReaders.UnavailableMany(paths, Ja));
 
     /// <summary>お知らせを1つ出す（確認ではないので選択肢は「閉じる」だけ）。</summary>
     private async Task NoticeAsync(string message)
     {
         if (_ownerClosed) return;   // 閉じた窓の上には出せない
-        if (CompressedOpenDialog.NoticeOverride is { } stub) { stub(message); return; }
+        if (CannotOpenNotice.Override is { } stub) { stub(message); return; }
         if (TopLevel.GetTopLevel(this) is not Window owner) { SetTransientStatus(message); return; }
         await ConfirmDialog.AskAsync(owner,
             Ja ? "開けません" : "Cannot open", message,
@@ -1004,16 +901,10 @@ public partial class MainView : UserControl
 
     // ── V1.1.1: セッション復元・最近使ったファイル・お気に入り ─────────
 
-    /// <summary>
-    /// 設定に残すパス。Word・Excel・PDF は一時フォルダーの取り出した文字を開いているので、元のファイルに戻す
-    ///（一時の .txt を残すと、元が変わっても古い取り出しを開き続け、一時フォルダーが消えると無効になる。2026-10-10 レビュー指摘）。
-    /// </summary>
-    private static string PersistedPath(string path) => Services.OfficeTextCache.OriginalOf(path) ?? path;
-
     private void RecordRecent(string path)
     {
         if (string.IsNullOrEmpty(path)) return;
-        UwView.App.Settings.PushRecentFile(PersistedPath(path), DateTime.UtcNow.Ticks);
+        UwView.App.Settings.PushRecentFile(path, DateTime.UtcNow.Ticks);
         UwView.App.Settings.Save();
         _vm?.RefreshStartLists();
     }
@@ -1028,7 +919,7 @@ public partial class MainView : UserControl
             if (string.IsNullOrEmpty(tab.FilePath)) continue; // Browser Blob 等は復元不可
             s.Docs.Add(new Services.OpenDoc
             {
-                Path = PersistedPath(tab.FilePath),
+                Path = tab.FilePath,
                 LastTopLine = tab.Session.TopLine,
                 LastTopOffset = TopOffsetOf(tab.Session), // 復元の主キー（索引不要で戻せる）
             });
@@ -1084,7 +975,7 @@ public partial class MainView : UserControl
     private void ToggleFavorite()
     {
         if (_vm?.ActiveTab?.FilePath is not { Length: > 0 } path) return;
-        UwView.App.Settings.ToggleFavorite(PersistedPath(path));
+        UwView.App.Settings.ToggleFavorite(path);
         UwView.App.Settings.Save();
         _vm.RefreshStartLists();
         UpdateFavoriteButton();
@@ -1092,7 +983,7 @@ public partial class MainView : UserControl
 
     private void UpdateFavoriteButton()
     {
-        bool fav = _vm?.ActiveTab?.FilePath is { Length: > 0 } p && UwView.App.Settings.IsFavorite(PersistedPath(p));
+        bool fav = _vm?.ActiveTab?.FilePath is { Length: > 0 } p && UwView.App.Settings.IsFavorite(p);
         _suppressFavApply = true;
         FavoriteToggle.IsChecked = fav;
         _suppressFavApply = false;
@@ -1160,14 +1051,14 @@ public partial class MainView : UserControl
 
         int missing = 0;
         DocumentTabViewModel? active = null;
+        var unavailable = new System.Collections.Generic.List<string>();
         for (int i = 0; i < last.Docs.Count; i++)
         {
             var d = last.Docs[i];
             if (!System.IO.File.Exists(d.Path)) { missing++; continue; }
-            // Word・Excel・PDF は元のファイルで残してあるので、取り出して開く（取り出し済みならすぐ）
-            var tab = OfficeDocumentFile.Probe(d.Path) is { IsOffice: true } office
-                ? await OpenOfficeAsync(d.Path, office)
-                : OpenPath(d.Path);
+            // 前の版で開いた Word・Excel・PDF が残っていることがある。開かずに最後に 1 回だけ知らせ、ほかのタブはそのまま戻す
+            if (await CannotOpenAsync(d.Path, unavailable)) continue;
+            var tab = OpenPath(d.Path);
             if (tab is not null)
             {
                 RestorePosition(tab, d); // 前回位置へ（バイト位置基準＝索引を待たない）
@@ -1177,6 +1068,7 @@ public partial class MainView : UserControl
         if (active is not null) _vm!.ActiveTab = active;
         if (missing > 0)
             SetTransientStatus(L.Format("RestoreMissing", N(last.Docs.Count), N(missing)));
+        await TellUnavailableAsync(unavailable);
     }
 
     /// <summary>索引完了後に適用する復元行（旧設定＝バイト位置未記録のときのみ使用）。</summary>

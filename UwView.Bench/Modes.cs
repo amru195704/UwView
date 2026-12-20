@@ -27,7 +27,6 @@ internal static class Modes
             "--read-mmap" => ReadMmap(path, block),
             "--read-pread" => ReadPread(path, block),
             "--count-newlines" => CountNewlines(path, how, inMemory, block),
-            "--read-gzip" => ReadGzip(path, how, block),
             _ => Usage(),
         };
     }
@@ -37,7 +36,6 @@ internal static class Modes
         Console.Error.WriteLine("--read-mmap <file> [--block 1m|4m|16m]");
         Console.Error.WriteLine("--read-pread <file> [--block 1m|4m|16m]");
         Console.Error.WriteLine("--count-newlines <file> [--mode byte|indexof|vector] [--memory]");
-        Console.Error.WriteLine("--read-gzip <file> --mode net|zlib");
         return 1;
     }
 
@@ -157,26 +155,6 @@ internal static class Modes
         watch.Stop();
         ArrayPool<byte>.Shared.Return(buf);
         Report($"{how,-8} disk block={block >> 20}MB  行 {all2:N0}", pos, watch.Elapsed);
-        return 0;
-    }
-
-    /// <summary>gz を展開しきる時間（--mode net=.NET 付属／zlib=OS 標準。Linux で速い方を選ぶための計測）。</summary>
-    private static int ReadGzip(string path, string how, int block)
-    {
-        Environment.SetEnvironmentVariable("UWVIEW_SYSTEM_ZLIB", how == "zlib" ? "1" : "0");
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read,
-                                        FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan);
-        using var gz = GzipDecoder.Open(file, out bool verifies);
-        byte[] buf = ArrayPool<byte>.Shared.Rent(block);
-        var sw = Stopwatch.StartNew();
-        long total = 0;
-        int got;
-        while ((got = gz.Read(buf, 0, block)) > 0) total += got;
-        sw.Stop();
-        ArrayPool<byte>.Shared.Return(buf);
-        Report($"gzip  {how,-4} (末尾照合 {(verifies ? "zlib" : "呼び出し側")})  展開後", total, sw.Elapsed);
-        Console.WriteLine($"      圧縮側 {new FileInfo(path).Length:N0} bytes  "
-                          + $"{new FileInfo(path).Length / 1024.0 / 1024 / sw.Elapsed.TotalSeconds:N0} MB/s");
         return 0;
     }
 

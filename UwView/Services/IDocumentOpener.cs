@@ -67,7 +67,7 @@ public sealed class DesktopDocumentOpener : IDocumentOpener
     public async Task<IReadOnlyList<string>> PickPathsAsync(TopLevel topLevel)
     {
         // FileTypeFilter は指定しない。macOS ではパターン指定が拡張子なしファイルを
-        // 選択不可にする癖があるため、無指定＝全ファイル選択可とする（.gz/.zip もそのまま選べる）
+        // 選択不可にする癖があるため、無指定＝全ファイル選択可とする
         var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = Localizer.Instance["OpenDialogTitle"],

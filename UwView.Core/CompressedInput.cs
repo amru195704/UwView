@@ -50,6 +50,8 @@ public enum CompressedReject
     Corrupt,
     /// <summary>読めなかった（権限・I/O）。</summary>
     Unreadable,
+    /// <summary>この形式を読む部品が無い（<see cref="FormatReaders"/>）。</summary>
+    Unavailable,
 }
 
 /// <summary>
@@ -101,6 +103,9 @@ public static class CompressedInput
     public static string DerivePlainPath(string gzPath)
         => HasExtension(gzPath, GzipExtension) ? gzPath[..^GzipExtension.Length] : gzPath + ".txt";
 
+    /// <summary>圧縮ファイルか（いま読めるかは問わない。種類だけを見たいとき用）。</summary>
+    public static bool LooksCompressed(string path) => Probe(path) is { IsCompressed: true } or { Reject: CompressedReject.Unavailable };
+
     /// <summary>
     /// 開こうとしているファイルが圧縮入力かどうかを、拡張子と中身の両方から判定する。
     /// 拡張子が圧縮でなければ中身は見ない（普通のファイルを毎回突くのは無駄）。
@@ -116,6 +121,8 @@ public static class CompressedInput
             // bzip2・xz・lzma・zstd・lz4・brotli は<b>中身で</b>見分ける（回転ログの app.log.1 が bz2 のことがある。
             // lzma と brotli はマジックが無いので名前も見る）
             var sniffed = CompressedFormats.Sniff(path);
+            if (CompressedFormats.IsSingleStream(sniffed) && !FormatReaders.CanReadCompressed)
+                return NameLooksTar(path) ? new CompressedProbe(CompressedKind.None, CompressedReject.TarArchive) : new CompressedProbe(CompressedKind.None, CompressedReject.Unavailable);
             if (sniffed is not (CompressedKind.None or CompressedKind.Gzip or CompressedKind.Zip))
                 return ProbeStream(path, sniffed);
 
@@ -142,6 +149,11 @@ public static class CompressedInput
         if (NameLooksCompressed(path)) return null;
         return CompressedFormats.Sniff(head, path) == CompressedKind.None ? CompressedProbe.Plain : null;
     }
+
+    /// <summary>名前が圧縮した tar か（中身を展開して確かめられないとき用）。</summary>
+    private static bool NameLooksTar(string path)
+        => HasExtension(path, ".tbz2") || HasExtension(path, ".txz")
+           || Path.GetExtension(Path.GetFileNameWithoutExtension(path)).Equals(".tar", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>名前が圧縮・zip のもの（中身を見なくても詳しく確かめる対象）。</summary>
     public static bool NameLooksCompressed(string path)
@@ -363,9 +375,7 @@ public static class CompressedInput
                              FileShare.ReadWrite | FileShare.Delete, BufferSize, FileOptions.SequentialScan))
             {
                 long total = src.Length;
-                await using var gz = kind == CompressedKind.Gzip
-                    ? GzipDecoder.Open(src, out _)
-                    : CompressedFormats.Open(src, kind, gzPath);
+                await using var gz = CompressedFormats.Open(src, kind, gzPath);
                 await using var dst = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write,
                     FileShare.None, BufferSize, FileOptions.SequentialScan);
 

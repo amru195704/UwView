@@ -16,10 +16,13 @@ public class UvfCliTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "uvf-cli-" + Guid.NewGuid().ToString("N"));
 
+    private readonly IDisposable _gzip = TestGzipReader.Use();   // gz を読む道も試す
+
     public UvfCliTests() => Directory.CreateDirectory(_dir);
 
     public void Dispose()
     {
+        _gzip.Dispose();
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
     }
 
@@ -469,91 +472,18 @@ public class UvfCliTests : IDisposable
         Assert.Empty(run.Out);
     }
 
-    /// <summary>Word（中身は zip）。<c>word/document.xml</c> があれば Word（v1.8.3 extFS E-5）。</summary>
-    private void WriteDocx(string name, string text)
-    {
-        using var zip = new System.IO.Compression.ZipArchive(File.Create(P(name)), System.IO.Compression.ZipArchiveMode.Create);
-        using var w = new StreamWriter(zip.CreateEntry("word/document.xml").Open());
-        w.Write($"<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>");
-    }
-
-    /// <summary>
-    /// Word・Excel・PDF は、文字を取り出しながら探す（v1.8.3.2 から。それまでは断っていた）。
-    /// .docx は中身が zip でも「zip です」とは言わない。古い形式（.doc）は読めないので、その理由を出して終了コード 2。
-    /// </summary>
+    /// <summary>名前は普通でも中身が pbf のものは、検索で開いたときに先頭で見分けて断る（exit 2）。圧縮の方は FormatReadersTests。</summary>
     [Fact]
-    public async Task WordとExcelとPDFを取り出しながら探す()
-    {
-        WriteDocx("report.docx", "ERROR timeout");
-        File.Copy(OfficeSamples.Fixture("office-ja.pdf"), P("spec.pdf"));
-        OfficeSamples.WriteXlsx(P("sales.xlsx"));
-        File.WriteAllBytes(P("old.doc"), [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, .. new byte[504]]);
-
-        var word = await InDir("report.docx", "timeout");
-        Assert.Equal(UvfExit.Found, word.Exit);
-        Assert.Equal("1\tERROR timeout\n", word.Out);
-
-        var pdf = await InDir("spec.pdf", "文章");          // 康煕部首（⽂）のままだと当たらない
-        Assert.Equal(UvfExit.Found, pdf.Exit);
-        Assert.Contains("左の段の文章です", pdf.Out);
-
-        var shown = await InDir("sales.xlsx", "2025/1/21");   // Excel は表示されている値
-        Assert.Contains("売上!2\tりんご\t2025/1/21\t1,234,567円", shown.Out);
-        Assert.Equal(UvfExit.NotFound, (await InDir("sales.xlsx", "45678")).Exit);
-        Assert.Equal(UvfExit.Found, (await InDir("sales.xlsx", "45678", "--raw")).Exit);
-
-        var old = await InDir("old.doc", "timeout");
-        Assert.Equal(UvfExit.Error, old.Exit);
-        Assert.Contains("old Word", old.Err);
-
-        // 切れた .docx は「0 件」ではなく、壊れていると知らせて終了コード 2（2026-10-10 レビュー指摘）
-        var bytes = File.ReadAllBytes(P("report.docx"));
-        File.WriteAllBytes(P("cut.docx"), bytes[..(bytes.Length / 2)]);
-        var cut = await InDir("cut.docx", "ERROR");
-        Assert.Equal(UvfExit.Error, cut.Exit);
-        Assert.Contains("damaged", cut.Err);
-    }
-
-    /// <summary>複数ファイルでも Word・Excel・PDF を取り出しながら探す。名前で分からないものは開いたときに中身で見分ける。</summary>
-    [Fact]
-    public async Task 複数ファイルでもWordとPDFを取り出しながら探し古い形式は飛ばす()
-    {
-        File.WriteAllText(P("a.log"), "a timeout\n");
-        WriteDocx("b.docx", "b timeout");
-        File.Copy(OfficeSamples.Fixture("office-ja.pdf"), P("c.pdf"));
-        File.Copy(OfficeSamples.Fixture("office-ja.pdf"), P("d.dat"));    // 名前は普通・中身は PDF
-        WriteDocx("e.bin", "e timeout");                                   // 名前は普通・中身は Word
-        File.WriteAllBytes(P("old.doc"), [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, .. new byte[504]]);
-        const string pdfLine = "本契約は、甲と乙の間で締結される。timeout は 30 秒とする。";
-
-        var run = await InDir("*", "timeout");
-
-        Assert.Equal(UvfExit.Error, run.Exit);                             // 飛ばしたもの（old.doc）があるので 2
-        Assert.Equal($"a.log:1\ta timeout\nb.docx:1\tb timeout\nc.pdf:3\t{pdfLine}\nd.dat:3\t{pdfLine}\ne.bin:1\te timeout\n", run.Out);
-        Assert.Contains("old.doc", run.Err);
-        Assert.DoesNotContain("有料版", run.Err);
-    }
-
-    /// <summary>
-    /// 名前は普通でも中身が圧縮・pbf のものは、検索で開いたときに先頭で見分ける（v1.7.3.6.5 で検索の前の判定を省いた）。
-    /// 圧縮はその場で展開して探し、出力は並びどおり。pbf は断って exit 2。
-    /// </summary>
-    [Fact]
-    public async Task 名前が普通でも中身で圧縮とpbfを見分ける()
+    public async Task 名前が普通でも中身でpbfを見分ける()
     {
         File.WriteAllText(P("a.log"), "a seq=7 first\n");
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "TestData", "sample.log.zst"), P("b.log.1"));   // zstd の中身
-        var header = new byte[] { 0, 0, 0, 14, 0x0A, 9 };
-        File.WriteAllBytes(P("c.dat"), [.. header, .. "OSMHeader"u8, .. new byte[32]]);                  // pbf の中身
+        File.WriteAllBytes(P("c.dat"), [0, 0, 0, 14, 0x0A, 9, .. "OSMHeader"u8, .. new byte[32]]);
         File.WriteAllText(P("d.log"), "d seq=7 last\n");
-        string expectedB = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "TestData", "sample.log"))
-            .Select((line, i) => (line, i)).Where(x => x.line.Contains("seq=7 ")).Select(x => $"b.log.1:{x.i + 1}\t{x.line}\n")
-            .Aggregate("", (a, b) => a + b);
 
         var run = await InDir("*", "seq=7 ");
 
         Assert.Equal(UvfExit.Error, run.Exit);
-        Assert.Equal("a.log:1\ta seq=7 first\n" + expectedB + "d.log:1\td seq=7 last\n", run.Out);
+        Assert.Equal("a.log:1\ta seq=7 first\nd.log:1\td seq=7 last\n", run.Out);
         Assert.Contains("c.dat", run.Err);
         Assert.Contains("pbf", run.Err);
     }

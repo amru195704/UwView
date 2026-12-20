@@ -41,6 +41,7 @@ public class CompiledRegexRouteTests : IDisposable
     [Fact]
     public void 大きさの目安は平文はそのまま圧縮は8倍で複数ファイルは足す()
     {
+        using var reader = TestGzipReader.Use();
         string plain = Path.Combine(_dir, "a.log");
         File.WriteAllBytes(plain, new byte[1000]);
         string gz = Path.Combine(_dir, "b.log.gz");

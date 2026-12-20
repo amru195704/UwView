@@ -191,8 +191,6 @@ public static class UvfCli
             uvf '**/*.log' ERROR           サブフォルダーも含めて探します
             uvf 'a.log b.log' ERROR        空白区切り
             uvf 'logs/*.log,err/*.log' 語  カンマ区切り（名前に空白を含むパスはこちら）
-            uvf 'app.log,app.log.*.gz' 語  gz も混ぜられます（展開しながら探します）
-            uvf '*.gz' ERROR               gz だけをまとめて探すこともできます
             出力は「ファイル名:行番号<TAB>本文」。並びは指定した順です
             uvf -open '*.log' ERROR        結果を画面で見る（ダブルクリックで元のファイルのその行へ）
               行番号欄は「ファイル番号:行番号」。番号と実ファイルの対応は画面の「ファイル一覧」で見られます
@@ -201,15 +199,11 @@ public static class UvfCli
             ワイルドカードで広げたファイルのうち、.ignore・.gitignore に当たるものは探しません
             （ripgrep と同じ規則。名前を書いたファイルは除外しません。詳しくは uvf --help files）
 
-          入力の種類（拡張子で見分けます。.gz なのに中身が gzip でなければ知らせます）:
-            gz           展開しながら探します（1つでも、複数ファイルに混ぜても）
-            bz2 xz lzma zst lz4 br  同じく展開しながら探します（外部コマンドは使いません）
+          入力の種類（名前と中身で見分けます。次の形式は理由を出して断り、文字化けしたまま探しません）:
+            gz bz2 xz lzma zst lz4 br  扱えません（展開してから探してください。この形式は UwVGrep（追加機能）の機能です）
+            docx xlsx pdf Word・Excel・PDF。扱えません（この形式は UwVGrep（追加機能）の機能です）
             zip          扱えません（展開してから探してください。この形式は UwVGrep（追加機能）の機能です）
             pbf          扱えません（OSM の pbf。この形式は UwVGrep（追加機能）の機能です）
-            docx xlsx pdf Word・Excel・PDF。文字を取り出しながら探します（元の形式には書き出しません）
-                         Word：段落を 1 行ずつ・表は 1 行をセルのタブ区切りで・脚注とコメントは [脚注] [コメント] を付けて
-                         Excel：シート名!行番号<TAB>セル<TAB>…（表示されている値。--raw で元の値）
-                         PDF：## page N のあとにページの行（画像だけの PDF・パスワード付き・.doc・.xls は断ります）
             tar.gz       扱えません（複数ファイルをまとめた tar のため。展開してから探してください）
             それ以外      テキストとして扱います
 
@@ -249,8 +243,6 @@ public static class UvfCli
             uvf '**/*.log' ERROR           subfolders included
             uvf 'a.log b.log' ERROR        separated by spaces
             uvf 'logs/*.log,err/*.log' p   separated by commas (use commas for paths with spaces)
-            uvf 'app.log,app.log.*.gz' p   gz files can be mixed in (searched while decompressing)
-            uvf '*.gz' ERROR               gz files alone work too
             Output is "file:line<TAB>text", in the order you wrote them.
             uvf -open '*.log' ERROR        see the results in the app (double-click to go to that line of the file)
               The line column shows "file number:line"; the app's file list maps numbers to files.
@@ -259,15 +251,11 @@ public static class UvfCli
             Files found by wildcards are skipped when .ignore / .gitignore exclude them
             (the same rules as ripgrep; files you name are never excluded; see uvf --help files).
 
-          Input types (decided by the file extension; a .gz that is not gzip is reported):
-            gz           searched while decompressing (alone or mixed with plain files)
-            bz2 xz lzma zst lz4 br  the same, decompressed here (no external command is used)
+          Input types (decided by the name and the contents; the formats below are refused with the reason, never searched as garbled text):
+            gz bz2 xz lzma zst lz4 br  not supported (decompress first; these formats are an add-on feature of UwVGrep)
+            docx xlsx pdf Word, Excel, PDF; not supported (these formats are an add-on feature of UwVGrep)
             zip          not supported (extract it first; this format is an add-on feature of UwVGrep)
             pbf          not supported (OSM pbf; this format is an add-on feature of UwVGrep)
-            docx xlsx pdf Word, Excel, PDF; the text is extracted while searching (never written back)
-                         Word: one line per paragraph; a table row is one line with tab-separated cells; footnotes and
-                         comments follow with a prefix. Excel: sheet!row<TAB>cell<TAB>… (displayed values; --raw for the
-                         stored ones). PDF: ## page N, then the page's lines (image-only, password-protected, .doc and .xls are refused)
             tar.gz       not supported (a tar bundles several files; extract it first)
             anything else treated as text
 
@@ -708,6 +696,7 @@ public static class UvfCli
         var searchable = new List<string>();
         var searchableKinds = new List<CompressedKind>();
         var searchableOffices = new List<OfficeKind>();   // Word・Excel・PDF は取り出しながら探す（v1.8.3.2）
+        var unavailable = new List<string>();             // 読む部品が無い形式（同じ案内を 1 本ずつ繰り返さず、1 つの文にまとめる）
         var looks = Survey(files);
         for (int i = 0; i < files.Count; i++)
         {
@@ -717,6 +706,12 @@ public static class UvfCli
                 compressed.Add(file);
                 env.StdErr.WriteLine(t($"{env.ToolName}: pbf は対象外です（この形式は UwVGrep（追加機能）の機能です）: {file}",
                                        $"{env.ToolName}: pbf files are not searched (this format is an add-on feature of UwVGrep): {file}"));
+                continue;
+            }
+            if (looks[i].Office is { Reject: OfficeReject.Unavailable } || looks[i].Probe.Reject == CompressedReject.Unavailable)
+            {
+                compressed.Add(file);
+                unavailable.Add(file);
                 continue;
             }
             if (looks[i].Office is { IsRejected: true } rejectedOffice)
@@ -748,7 +743,11 @@ public static class UvfCli
                 searchableOffices.Add(OfficeKind.None);
             }
         }
-        if (searchable.Count == 0) return NoSearchable();
+        if (searchable.Count == 0)
+        {
+            WarnUnavailable();
+            return NoSearchable();
+        }
         files = searchable;
 
         var options = new SearchOptions(inv.Pattern!, UseRegex: inv.Regex, IgnoreCase: inv.IgnoreCase);
@@ -770,6 +769,11 @@ public static class UvfCli
         foreach (var (file, pbf, probe, office) in outcome.Skipped ?? [])
         {
             compressed.Add(file);
+            if (office.Reject == OfficeReject.Unavailable || probe.Reject == CompressedReject.Unavailable)
+            {
+                unavailable.Add(file);
+                continue;
+            }
             env.StdErr.WriteLine(office.IsOffice ? $"{env.ToolName}: {OfficeNotice(office, file, t)}"
                 : pbf
                 ? t($"{env.ToolName}: pbf は対象外です（この形式は UwVGrep（追加機能）の機能です）: {file}",
@@ -779,6 +783,7 @@ public static class UvfCli
                         $"{env.ToolName}: zip files are not searched (extract them first): {file}")
                     : RejectText(probe.Reject, file, env.ToolName, t));
         }
+        WarnUnavailable();
         if (outcome.Skipped is { Count: > 0 } && outcome.Skipped.Count == files.Count) return NoSearchable();
 
         env.StdErr.WriteLine(t(
@@ -798,6 +803,11 @@ public static class UvfCli
         // 圧縮ファイルを飛ばしたときも同じ（探せなかったものがある、と分かるように）
         if (outcome.Failed.Count > 0 || compressed.Count > 0) return UvfExit.Error;
         return outcome.Hits > 0 ? UvfExit.Found : UvfExit.NotFound;
+
+        void WarnUnavailable()
+        {
+            if (unavailable.Count > 0) env.StdErr.WriteLine($"{env.ToolName}: {FormatReaders.UnavailableMany(unavailable, env.Japanese)}");
+        }
 
         int NoSearchable()
         {
@@ -881,10 +891,8 @@ public static class UvfCli
                 $"{name} cannot be read as zip (the name ends with .zip but the contents are not zip). "
                 + "It may be another format. Please keep the original file."),
             CompressedReject.TarArchive => t(
-                $"{name} は複数のファイルをまとめた tar です。扱えるのは「1つのテキストを gzip したもの」だけです"
-                + "（先に展開してください）。",
-                $"{name} is a tar archive holding several files. This tool handles a single gzip-compressed text file "
-                + "(please extract it first)."),
+                $"{name} は複数のファイルをまとめた tar です（先に展開してください）。",
+                $"{name} is a tar archive holding several files (please extract it first)."),
             CompressedReject.WrongFormat => t(
                 $"{name} は名前のとおりの圧縮形式として読めません（中身がその形ではありません）。"
                 + "別の形式かもしれません。元のファイルは消さないでください。",
@@ -911,6 +919,9 @@ public static class UvfCli
             CompressedReject.Unreadable => t(
                 $"{name} を読めませんでした（アクセスできないか、使用中かもしれません）。",
                 $"{name} could not be read (no access, or the file is in use)."),
+            CompressedReject.Unavailable => t(
+                FormatReaders.UnavailableText(name, CompressedFormats.NameOf(path), true),
+                FormatReaders.UnavailableText(name, CompressedFormats.NameOf(path), false)),
             // 理由が無い＝形としては正しい圧縮ファイル（いまは zip）。画面へ案内する
             _ => t($"{name} は zip です。いまは直接検索できません。{tool} -open {path} で画面から開いてください",
                    $"{name} is a zip file. Searching it directly is not supported yet. "

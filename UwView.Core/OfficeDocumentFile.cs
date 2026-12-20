@@ -27,6 +27,8 @@ public enum OfficeReject
     Encrypted,
     /// <summary>名前は Word・Excel で中身も zip だが、zip として読めない（途中で切れている・壊れている）。</summary>
     Corrupt,
+    /// <summary>Word・Excel・PDF だが、読む部品が無い（<see cref="FormatReaders"/>）。</summary>
+    Unavailable,
 }
 
 /// <summary>判定の結果。</summary>
@@ -70,6 +72,13 @@ public static class OfficeDocumentFile
 
     /// <summary>中身で見分ける。読めないファイルは <see cref="OfficeProbe.NotOffice"/>。</summary>
     public static OfficeProbe Probe(string path)
+    {
+        var probe = Look(path);
+        // 古い形式・パスワード付き・壊れている物は、部品があっても読めないので、その理由の方を返す
+        return probe.IsDocument && !FormatReaders.CanReadDocuments ? new(OfficeKind.None, OfficeReject.Unavailable) : probe;
+    }
+
+    private static OfficeProbe Look(string path)
     {
         try
         {
@@ -119,6 +128,20 @@ public static class OfficeDocumentFile
         _ => OfficeReject.None,          // msg・古い ppt など。Word・Excel ではないので普通に扱う
     };
 
+    /// <summary>表示に使う形式名。</summary>
+    public static string Name(OfficeKind kind) => kind switch
+    {
+        OfficeKind.Docx => "Word", OfficeKind.Xlsx => "Excel", OfficeKind.Pdf => "PDF", _ => "Word / Excel / PDF",
+    };
+
+    internal static string NameByExtension(string name) => Path.GetExtension(name).ToLowerInvariant() switch
+    {
+        ".docx" or ".docm" or ".doc" or ".dot" => Name(OfficeKind.Docx),
+        ".xlsx" or ".xlsm" or ".xls" or ".xlt" => Name(OfficeKind.Xlsx),
+        ".pdf" => Name(OfficeKind.Pdf),
+        _ => Name(OfficeKind.None),
+    };
+
     /// <summary>読めない理由（CLI と画面で共通）。</summary>
     public static string RejectText(OfficeReject reject, string name, bool japanese) => reject switch
     {
@@ -134,6 +157,7 @@ public static class OfficeDocumentFile
         OfficeReject.Corrupt => japanese
             ? $"{name} は壊れているので読めません（途中で切れているか、Word・Excel の形になっていません）"
             : $"{name} is damaged and cannot be read (it is cut short or not in the Word/Excel form)",
+        OfficeReject.Unavailable => FormatReaders.UnavailableText(name, NameByExtension(name), japanese),
         _ => "",
     };
 

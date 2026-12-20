@@ -1,5 +1,3 @@
-using System.IO.Compression;
-
 namespace UwView.Core;
 
 /// <summary>
@@ -112,48 +110,13 @@ public static class CompressedFormats
     /// 探すときは、ファイルの数で割った本数を渡す（掛け算でコアを取り合わないように）。</param>
     public static Stream Open(Stream compressed, CompressedKind kind, string path, int threads = 0)
     {
-        if (kind == CompressedKind.Gzip) return OpenRaw(compressed, kind, path, threads);
+        if (kind == CompressedKind.Gzip) return FormatReaders.OpenCompressed(compressed, kind, path, threads, out _);
         // 開く時点でヘッダーを読む形式もある（xz・lzma）。そこでの失敗も同じくそろえる
-        try { return new DecodeFailureStream(OpenRaw(compressed, kind, path, threads), Name(kind)); }
+        try { return new DecodeFailureStream(FormatReaders.OpenCompressed(compressed, kind, path, threads, out _), Name(kind)); }
         catch (Exception e) when (DecodeFailureStream.IsDecodeFailure(e))
         {
             throw new InvalidDataException($"{Name(kind)}: {e.Message}", e);
         }
-    }
-
-    private static Stream OpenRaw(Stream compressed, CompressedKind kind, string path, int threads)
-        => kind switch
-        {
-            CompressedKind.Gzip => GzipDecoder.Open(compressed, out _),
-            // bzip2・xz・lzma は OS 標準のライブラリがあればそれで（bzip2 / xz コマンドと同じ速さ）。
-            // 無ければ SharpCompress（Windows など）。連結された bz2・xz も続けて読む
-            CompressedKind.Bzip2 => (Stream?)SystemBzip2Stream.TryCreate(compressed)
-                                    ?? SharpCompress.Compressors.BZip2.BZip2Stream.Create(
-                                        compressed, SharpCompress.Compressors.CompressionMode.Decompress, true, false, false),
-            // xz は複数ブロックなら並列で展開する（1ブロックなら liblzma が単スレッドで流す）
-            CompressedKind.Xz => (Stream?)SystemLzmaStream.TryCreate(compressed, xz: true,
-                                                                   threads > 0 ? threads : DecodeThreads)
-                                 ?? new SharpCompress.Compressors.Xz.XZStream(compressed),
-            CompressedKind.Lzma => (Stream?)SystemLzmaStream.TryCreate(compressed, xz: false) ?? OpenLzma(compressed),
-            CompressedKind.Zstd => new ZstdSharp.DecompressionStream(compressed),
-            // lz4 は Linux なら OS の liblz4（lz4 コマンドと同じ速さ）。無ければ K4os
-            CompressedKind.Lz4 => (Stream?)SystemLz4Stream.TryCreate(compressed)
-                                  ?? K4os.Compression.LZ4.Streams.LZ4Stream.Decode(compressed),
-            CompressedKind.Brotli => new CheckedBrotliStream(compressed),
-            _ => throw new NotSupportedException($"cannot decompress as {Name(kind)}: {path}"),
-        };
-
-    /// <summary>生 lzma（13 バイトのヘッダーのあとに本体）。</summary>
-    private static Stream OpenLzma(Stream compressed)
-    {
-        var properties = new byte[5];
-        compressed.ReadExactly(properties);
-        Span<byte> size = stackalloc byte[8];
-        compressed.ReadExactly(size);
-        long expanded = BitConverter.ToInt64(size);
-        // 0xFF…FF は「長さ不明」。その場合は終端まで読む
-        return SharpCompress.Compressors.LZMA.LzmaStream.Create(
-            properties, compressed, -1, expanded < 0 ? -1 : expanded, false);
     }
 
     /// <summary>表示に使う形式名。</summary>
@@ -169,31 +132,6 @@ public static class CompressedFormats
         CompressedKind.Brotli => "brotli",
         _ => "?",
     };
-
-    /// <summary>
-    /// その形式をどれで展開するか（"OS" = OS 標準のライブラリ、"managed" = .NET のライブラリ）。
-    /// mac・Linux で bzip2・xz・lzma が "managed" に落ちていたら、速さが 1/2.4〜1/2.8 になる（気づけるように出す）。
-    /// </summary>
-    public static string DecoderOf(CompressedKind kind)
-    {
-        using var empty = new MemoryStream();
-        Stream? native = kind switch
-        {
-            CompressedKind.Bzip2 => SystemBzip2Stream.TryCreate(empty),
-            CompressedKind.Xz => SystemLzmaStream.TryCreate(empty, xz: true, DecodeThreads),
-            CompressedKind.Lzma => SystemLzmaStream.TryCreate(empty, xz: false),
-            CompressedKind.Lz4 => SystemLz4Stream.TryCreate(empty),
-            _ => null,
-        };
-        string name = native switch
-        {
-            null => "managed",
-            SystemLzmaStream { Threads: > 1 } lzma => $"OS×{lzma.Threads}",   // 並列デコーダ
-            _ => "OS",
-        };
-        native?.Dispose();
-        return name;
-    }
 
     /// <summary>ファイルの形式名（先頭で分かれば）。分からなければ gzip（従来の文言に合わせる）。</summary>
     public static string NameOf(string path)
@@ -271,76 +209,6 @@ internal sealed class DecodeFailureStream(Stream inner, string format) : Stream
     protected override void Dispose(bool disposing)
     {
         if (disposing) inner.Dispose();
-        base.Dispose(disposing);
-    }
-}
-
-/// <summary>
-/// brotli を展開して読む（途中で切れていれば例外）。
-///
-/// .NET の <see cref="BrotliStream"/> は、入力が途中で終わっても<b>黙って終わる</b>
-/// （gz の <see cref="GZipStream"/> と同じ癖）。それでは切れたファイルを最後まで読めたように見せてしまう。
-/// 下の <see cref="BrotliDecoder"/> を直に回し、「終わり」の印（<see cref="System.Buffers.OperationStatus.Done"/>）に
-/// 届かないまま入力が尽きたら <see cref="InvalidDataException"/> を出す。
-/// </summary>
-internal sealed class CheckedBrotliStream(Stream input) : Stream
-{
-    private BrotliDecoder _decoder = new();
-    private readonly byte[] _in = new byte[1 << 16];
-    private int _start, _end;
-    private bool _inputEnded, _done;
-
-    public override int Read(Span<byte> buffer)
-    {
-        if (_done || buffer.IsEmpty) return 0;
-        while (true)
-        {
-            var status = _decoder.Decompress(_in.AsSpan(_start, _end - _start), buffer, out int consumed, out int written);
-            _start += consumed;
-            switch (status)
-            {
-                case System.Buffers.OperationStatus.InvalidData:
-                    throw new InvalidDataException("brotli: the data is not valid brotli");
-                case System.Buffers.OperationStatus.Done:
-                    _done = true;
-                    return written;
-            }
-            if (written > 0) return written;
-
-            // 足りないのは入力。尽きていれば、終わりの印に届かないまま切れている
-            if (_inputEnded) throw new InvalidDataException("brotli: the stream ended before its end mark (cut short)");
-            if (_start == _end) _start = _end = 0;
-            else if (_start > 0)
-            {
-                Buffer.BlockCopy(_in, _start, _in, 0, _end - _start);
-                _end -= _start;
-                _start = 0;
-            }
-            int n = input.Read(_in, _end, _in.Length - _end);
-            if (n == 0) _inputEnded = true;
-            else _end += n;
-        }
-    }
-
-    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
-
-    public override bool CanRead => true;
-    public override bool CanSeek => false;
-    public override bool CanWrite => false;
-    public override long Length => throw new NotSupportedException();
-    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-    public override void Flush() { }
-    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-    public override void SetLength(long value) => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            _decoder.Dispose();
-            input.Dispose();
-        }
         base.Dispose(disposing);
     }
 }

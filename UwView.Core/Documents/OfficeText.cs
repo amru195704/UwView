@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text;
 
 namespace UwView.Core.Documents;
@@ -46,50 +45,17 @@ public static class OfficeText
 
     /// <summary>取り出した文字の行（読み進みは <paramref name="progress"/> に 0〜1 で）。</summary>
     public static IEnumerable<string> Lines(string path, OfficeKind kind, bool raw, Action<double>? progress = null)
-        => kind switch
-        {
-            OfficeKind.Docx => ZipLines(path, zip => DocxText.Lines(zip, progress)),
-            OfficeKind.Xlsx => ZipLines(path, zip => XlsxText.Lines(zip, raw, progress)),
-            OfficeKind.Pdf => PdfText.Lines(path, progress),
-            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-        };
-
-    private static IEnumerable<string> ZipLines(string path, Func<ZipArchive, IEnumerable<string>> lines)
-    {
-        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        ZipArchive zip;
-        try { zip = new ZipArchive(file, ZipArchiveMode.Read); }
-        catch (Exception e)
-        {
-            // zip として開けなければ、ここで閉じる（下の using まで行かない。1,000 回で 1,000 本開いたままになった。2026-10-10 レビュー指摘）
-            file.Dispose();
-            if (e is InvalidDataException) throw Broken(path, e);
-            throw;
-        }
-        using (file)
-        using (zip)
-        {
-            using var e = lines(zip).GetEnumerator();
-            while (true)
-            {
-                try { if (!e.MoveNext()) yield break; }
-                catch (Exception ex) when (ex is System.Xml.XmlException or InvalidDataException)
-                {
-                    throw Broken(path, ex);
-                }
-                yield return e.Current;
-            }
-        }
-    }
+        => FormatReaders.DocumentsOrThrow(path, kind).Lines(path, kind, raw, progress);
 
     /// <summary>
     /// 読めるかだけを確かめる（中身を取り出す前に。読めない 1 本で全体を止めず、名指しで飛ばすため）。
     /// PDF は開けるか・文字のあるページがあるかを見る。Word・Excel は見分けの段階で分かっているので null。
     /// </summary>
     public static OfficeRejectedException? Precheck(string path, OfficeKind kind)
-        => kind == OfficeKind.Pdf ? PdfText.Precheck(path) : null;
+        => FormatReaders.DocumentsOrThrow(path, kind).Precheck(path, kind);
 
-    internal static OfficeRejectedException Broken(string path, Exception inner)
+    /// <summary>壊れていて読めないときの例外。</summary>
+    public static OfficeRejectedException Broken(string path, Exception inner)
     {
         string name = Path.GetFileName(path);
         return new OfficeRejectedException($"{name} は壊れているので読めません（{inner.Message}）",

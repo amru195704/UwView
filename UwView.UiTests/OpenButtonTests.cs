@@ -24,8 +24,7 @@ public class OpenButtonTests : IDisposable
     public void Dispose()
     {
         UwView.App.DocumentOpener = _original;
-        CompressedOpenDialog.NoticeOverride = null;
-        CompressedOpenDialog.AskOverride = null;
+        CannotOpenNotice.Override = null;
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
     }
 
@@ -68,15 +67,12 @@ public class OpenButtonTests : IDisposable
             w.Write("line\n");
 
         string message = "";
-        CompressedOpenDialog.NoticeOverride = m => message = m;
-        bool asked = false;
-        CompressedOpenDialog.AskOverride = (_, _) => { asked = true; return Task.FromResult(CompressedOpenMethod.Expand); };
+        CannotOpenNotice.Override = m => message = m;
         var (window, view, vm) = UiHarness.OpenMainWindow();
 
         await view.OpenPathsAsync(new[] { zip });
         await UiHarness.Pump();
 
-        Assert.False(asked, "zip なのに開き方を尋ねている（展開に進んでしまう）");
         Assert.Contains("zip", message);
         Assert.DoesNotContain("壊れて", message);
         Assert.Null(vm.ActiveTab);

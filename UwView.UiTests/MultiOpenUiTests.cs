@@ -172,26 +172,15 @@ public class MultiOpenUiTests : IDisposable
         Assert.Equal(2, vm.Tabs.Count);
     }
 
-    /// <summary>
-    /// 複数ファイルの結果の Word は、取り出した文字を開いて、コマンドが見つけた行へ移る（v1.8.3.2）。
-    /// 取り出し方がコマンドと同じなので、行番号と当たりの位置がそのまま合う。
-    /// </summary>
+    /// <summary>複数ファイルの中に開けない形式があっても、コマンドが外しているので、画面の結果は平文の分だけ（v3.1.0）。</summary>
     [AvaloniaFact]
-    public async Task 複数ファイルの結果のWordは取り出した文字を開いて当たりの行へ移る()
+    public async Task 複数ファイルの結果に開けない形式は入らない()
     {
-        File.WriteAllText(Path.Combine(_dir, "a.log"), "a INFO\n");
-        using (var zip = new System.IO.Compression.ZipArchive(File.Create(Path.Combine(_dir, "b.docx")), System.IO.Compression.ZipArchiveMode.Create))
-        using (var w = new StreamWriter(zip.CreateEntry("word/document.xml").Open()))
-            w.Write("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>"
-                    + "<w:p><w:r><w:t>表題</w:t></w:r></w:p><w:p><w:r><w:t>二行目 ERROR</w:t></w:r></w:p></w:body></w:document>");
-        var (view, vm) = await Start(await Handoff("*", "ERROR", "-open"));
+        File.WriteAllText(Path.Combine(_dir, "a.log"), "a ERROR\n");
+        File.WriteAllText(Path.Combine(_dir, "b.pdf"), "%PDF-1.7\nERROR\n");
+        var (_, vm) = await Start(await Handoff("*", "ERROR", "-open"));
         await UiHarness.WaitUntil(() => vm.Tabs.Count == 1, "メインが開く");
-
-        Assert.Equal(F("b.docx"), OfficeTextCache.OriginalOf(vm.Tabs[0].FilePath));   // 当たりのある b.docx がメイン
-        Assert.Equal("表題", vm.Tabs[0].Session.Document.GetLineAtOffset(0));
-        Assert.Single(vm.Tabs[0].Session.SearchHits);
-        long second = vm.Tabs[0].Session.Document.LineStartOffset(1);
-        Assert.Equal(second, vm.Tabs[0].Session.SearchHits[0]);                       // 2 行目（コマンドの 2:二行目 ERROR）
+        Assert.Equal(F("a.log"), vm.Tabs[0].FilePath);
     }
 
     /// <summary>
@@ -346,29 +335,6 @@ public class MultiOpenUiTests : IDisposable
         await UiHarness.WaitUntil(() => vm.Tabs.Count == 2, "4番をタブで開く");
         list.HitsOnly = true;
         Assert.Equal(["1", "2", "3", "4"], list.ShownLabels);
-    }
-
-    [AvaloniaFact]
-    public async Task gzの結果をダブルクリックすると展開後の正しい行へ移る()
-    {
-        MakeFiles(1);
-        var sb = new StringBuilder();
-        for (int i = 1; i <= 30; i++) sb.Append($"gz line {i} {(i == 25 ? "ERROR" : "INFO")}\n");
-        await using (var gz = new System.IO.Compression.GZipStream(
-                         File.Create(F("f02.log.gz")), System.IO.Compression.CompressionLevel.Fastest))
-            gz.Write(Encoding.UTF8.GetBytes(sb.ToString()));
-
-        var (view, vm) = await Start(await Handoff("f01.log,f02.log.gz", "ERROR", "-open"));
-        var results = view.MultiResultsViewModel!;
-        var row = results.Rows.Single(r => r.LineNumberText == "2:25");
-        results.Jump(row);
-        string expanded = F("f02.log");
-        await UiHarness.WaitUntil(() => vm.ActiveTab?.FilePath == expanded, "展開したファイルがメインになる");
-        await UiHarness.Pump();
-
-        var text = UiHarness.Find<TextView>(view, "TextView");
-        long line25 = sb.ToString().Split('\n').Take(24).Sum(l => l.Length + 1);
-        Assert.Equal(line25, text.EmphasizedOffset);
     }
 
     [AvaloniaFact]

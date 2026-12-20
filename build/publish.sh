@@ -69,7 +69,7 @@ publish_one() {
   echo "$pubdir"
 }
 
-# 同梱するライブラリのライセンス文書（一覧 THIRD-PARTY-NOTICES.txt と各ライブラリの全文。PdfPig は v1.8.3.2・ほかは 2026-11-26）。Linux・Windows は本体の隣の third-party/、
+# 同梱するライブラリのライセンス文書（一覧 THIRD-PARTY-NOTICES.txt と各ライブラリの全文。2026-11-26）。Linux・Windows は本体の隣の third-party/、
 # mac は .app の Contents/Resources/third-party/ に移す（Contents/MacOS には実行するものだけを置く。署名のため）
 add_third_party() { # $1=発行先
   mkdir -p "$1/third-party" && cp third-party/* "$1/third-party/"
@@ -274,28 +274,8 @@ pack_linux() { # $1=rid  $2=arch-label(x86_64/aarch64)
   echo "  → $out"
 }
 
-# Windows に同梱する展開ライブラリ（liblzma・libzstd）とそのライセンス文書を、実行ファイルの隣に置く。
-# Windows の OS には無いので、無いと xz が1スレッドの .NET 展開になる（rg -z に 1/7.95。build/native/README.md）
-# 置き場所に無い RID は黙って飛ばさずに止める（win-arm64 の zip に DLL が入っていなかった。レビュー 2026-10-24 P2-6）。
-# DLL なしで作ると決めたときだけ ALLOW_NO_NATIVE=1（.NET 向けの展開に戻るので遅いが動く）
-add_native() { # $1=rid $2=発行先
-  local src="build/native/$1"
-  if [ ! -d "$src" ]; then
-    if [ "${ALLOW_NO_NATIVE:-0}" = 1 ]; then
-      echo "  ⚠ $1: 同梱する展開ライブラリ（liblzma・libzstd）が $src に無いので、入れずに作ります（ALLOW_NO_NATIVE=1）" >&2
-      return 0
-    fi
-    echo "✗ $1: 同梱する展開ライブラリ（liblzma・libzstd）が $src にありません（build/native/win-x64/README.md）。" >&2
-    echo "  DLL なしで作るなら ALLOW_NO_NATIVE=1 を付けてください" >&2
-    exit 2
-  fi
-  cp "$src"/*.dll "$2/"
-  mkdir -p "$2/third-party" && cp "$src"/third-party/* "$2/third-party/"
-}
-
 pack_win() { # $1=rid  $2=arch-label(x64/arm64)
   local rid="$1" arch="$2" pub; pub=$(publish_one "$rid")
-  add_native "$rid" "$pub"
   local out="$PWD/$OUT/$NAME-$VER-win-$arch.zip"
   # --norsrc --noextattr: mac の ._* （リソースフォーク・拡張属性）を zip に入れない
   rm -f "$out"; ( cd "$pub" && ditto -c -k --norsrc --noextattr . "$out" )
