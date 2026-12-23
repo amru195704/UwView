@@ -13,6 +13,7 @@ public partial class NamePromptWindow : Window
     public NamePromptWindow()
     {
         AvaloniaXamlLoader.Load(this);
+        UwView.Controls.InputAssist.AddClear(this.FindControl<AutoCompleteBox>("NameBox")!);   // 名前の欄は「×」だけ（候補の一覧は今のまま）
         this.FindControl<Button>("OkButton")!.Click += (_, _) =>
             Close(this.FindControl<AutoCompleteBox>("NameBox")!.Text?.Trim());
         this.FindControl<Button>("CancelButton")!.Click += (_, _) => Close(null);

@@ -16,6 +16,7 @@ public partial class MainView
     private void AttachShortcuts()
     {
         ShortcutKeys.Attach(this, RunShortcut, () => ShortcutKeys.FocusInTextBox(this));
+        UwView.Controls.InputAssist.AddClear(JumpBox);   // 行へ移る欄は「×」だけ（指示-20261223-01）
         JumpBox.KeyDown += (_, e) =>
         {
             if (e.Key != Key.Enter) return;

@@ -87,6 +87,9 @@ public sealed class CommandLineDialog : Window
             e.Handled = true;
             await RunAsync();
         };
+        // 「×」（指示-20261223-01）。以前の入力は今の履歴のボタン（2 つを組で覚える）のまま
+        UwView.Controls.InputAssist.AddClear(_filePattern);
+        UwView.Controls.InputAssist.AddClear(_searchPattern);
         ToolTip.SetTip(_filePattern, L["TipCmdFilePattern"]);
         ToolTip.SetTip(_searchPattern, L["TipCmdSearchPattern"]);
 

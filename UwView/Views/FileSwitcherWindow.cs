@@ -59,6 +59,8 @@ public sealed class FileSwitcherWindow : Window
         Content = panel;
 
         _filter.TextChanged += (_, _) => Refill();
+        // 「×」（指示-20261223-01）。以前の入力の一覧は付けない（すぐ下のタブの一覧が候補で、一覧を重ねると隠れる）
+        UwView.Controls.InputAssist.AddClear(_filter);
         _filter.KeyDown += (_, e) =>
         {
             switch (e.Key)
