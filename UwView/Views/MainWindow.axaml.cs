@@ -75,6 +75,7 @@ public partial class MainWindow : Window
     private void OnMenuHowTo(object? s, EventArgs e) => App.OpenExternal(SiteLinks.HelpLink);
     private void OnMenuNews(object? s, EventArgs e) => App.OpenExternal(SiteLinks.OfficialLink);
     private void OnMenuSupport(object? s, EventArgs e) => App.OpenExternal(SiteLinks.SupportLink);
+    private void OnMenuFeedback(object? s, EventArgs e) => App.OpenFeedback(this);
     private void OnMenuGitHubUwView(object? s, EventArgs e) => App.OpenExternal(SiteLinks.GitHubRepoLink);
     private void OnMenuGitHubProfile(object? s, EventArgs e) => App.OpenExternal(SiteLinks.GitHubProfileLink);
     private void OnMenuCliCommand(object? s, EventArgs e) => _ = CliCommandDialog.RunAsync(this, "uvf");
@@ -89,6 +90,7 @@ public partial class MainWindow : Window
     private void OnWinSettings(object? s, RoutedEventArgs e) => PreferencesWindow.Open(this);
     private void OnWinNews(object? s, RoutedEventArgs e) => App.OpenExternal(SiteLinks.OfficialLink);
     private void OnWinSupport(object? s, RoutedEventArgs e) => App.OpenExternal(SiteLinks.SupportLink);
+    private void OnWinFeedback(object? s, RoutedEventArgs e) => App.OpenFeedback(this);
     private void OnWinGitHubUwView(object? s, RoutedEventArgs e) => App.OpenExternal(SiteLinks.GitHubRepoLink);
     private void OnWinGitHubProfile(object? s, RoutedEventArgs e) => App.OpenExternal(SiteLinks.GitHubProfileLink);
     private void OnWinCliCommand(object? s, RoutedEventArgs e) => _ = CliCommandDialog.RunAsync(this, "uvf");

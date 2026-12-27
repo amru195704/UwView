@@ -207,6 +207,8 @@
   <data name="CloseAll" xml:space="preserve"><value>Close All</value></data>
   <data name="HelpNews" xml:space="preserve"><value>Latest news</value></data>
   <data name="HelpSupport" xml:space="preserve"><value>Support / Contact</value></data>
+  <data name="HelpFeedback" xml:space="preserve"><value>Feedback</value></data>
+  <data name="FeedbackTip" xml:space="preserve"><value>Send a request, bug report or other feedback on the web page (opens in your browser)</value></data>
   <data name="CliCommandMenu" xml:space="preserve"><value>Command line setup…</value></data>
   <data name="HelpHowTo" xml:space="preserve"><value>How to use</value></data>
   <data name="MultiResultTitle" xml:space="preserve"><value>{0} — {1} files, {2} results</value></data>

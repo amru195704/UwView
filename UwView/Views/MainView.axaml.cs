@@ -1204,6 +1204,9 @@ public partial class MainView : UserControl
 
     // ── ジャンプ ──────────────────────────────────────────────
 
+    /// <summary>道具の並びの右の端の「改善」（ヘルプのメニュー・について の窓と同じ）。</summary>
+    private void OnFeedbackClick(object? sender, RoutedEventArgs e) => App.OpenFeedback(TopLevel.GetTopLevel(this) as Window);
+
     private void OnJumpClick(object? sender, RoutedEventArgs e)
     {
         if (_vm?.ActiveTab is not { } tab) return;

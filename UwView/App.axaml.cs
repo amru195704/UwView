@@ -199,6 +199,7 @@ public partial class App : Application
                 RequestSaveSession?.Invoke();
                 Settings.Save();
             };
+            Services.CrashLog.WatchUi(desktop);
             SetupAppMenu();
         }
         else if (ApplicationLifetime is IActivityApplicationLifetime singleViewFactoryApplicationLifetime)
@@ -246,6 +247,47 @@ public partial class App : Application
             _ = w.Launcher.LaunchUriAsync(new System.Uri(url));
     }
 
+    /// <summary>
+    /// 「改善」: 要望・不具合・その他を書く投稿ページをブラウザで開く（値は URL の # の後ろ）。
+    /// まだ渡していないクラッシュの記録があれば、先に小さな窓で渡す文を見せる。
+    /// </summary>
+    internal static void OpenFeedback(Avalonia.Controls.Window? owner = null)
+    {
+        var asm = typeof(App).Assembly;
+        bool ja = Localizer.Instance.Culture.TwoLetterISOLanguageName == "ja";
+        string? folder = null;
+        try { folder = System.IO.Path.GetDirectoryName(Services.AppSettings.FilePath); } catch { }
+        owner ??= (Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+        var ctx = new Services.FeedbackContext("UwView", VersionText(asm), BuildNo(asm), folder, Services.CrashLog.FilePath, ja);
+        _ = Services.FeedbackFlow.RunAsync(owner, ctx, OpenFeedbackUrl ?? OpenFeedbackPage);
+    }
+
+    /// <summary>試験用: 投稿ページを開く代わりに呼ぶ。</summary>
+    internal static System.Action<string>? OpenFeedbackUrl;
+
+    /// <summary>
+    /// 投稿ページを既定のブラウザで開く。値は URL の # の後ろにあるので、シェルを通さずに URL をそのまま 1 つの引数で渡す
+    /// （Linux の Avalonia の Launcher はシェルを通し、「#」が「\#」に変わる）。起動できなければ今までの開き方へ。
+    /// </summary>
+    internal static void OpenFeedbackPage(string url)
+    {
+        try
+        {
+            System.Diagnostics.ProcessStartInfo psi;
+            if (System.OperatingSystem.IsWindows())
+                psi = new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true };
+            else
+            {
+                psi = new System.Diagnostics.ProcessStartInfo(System.OperatingSystem.IsMacOS() ? "/usr/bin/open" : "xdg-open") { UseShellExecute = false };
+                psi.ArgumentList.Add(url);
+            }
+            using var p = System.Diagnostics.Process.Start(psi);
+            if (p is not null) return;
+        }
+        catch (System.Exception e) when (e is System.ComponentModel.Win32Exception or System.InvalidOperationException or System.PlatformNotSupportedException) { }
+        OpenExternal(url);
+    }
+
     private void OnAboutClick(object? sender, System.EventArgs e) => ShowAbout();
 
     /// <summary>アプリ名メニューの「設定…」（Mac。v1.8.2 extFS E-3）。</summary>
@@ -268,7 +310,7 @@ public partial class App : Application
         return v.Revision > 0 ? v.ToString(4) : v.ToString(3);
     }
 
-    internal static void ShowAbout()
+    internal static Avalonia.Controls.Window ShowAbout()
     {
         bool ja = Localizer.Instance.Culture.TwoLetterISOLanguageName == "ja";
         string ver = VersionText(typeof(App).Assembly);
@@ -300,6 +342,7 @@ public partial class App : Application
                     MakeLink(ja ? "公式サイト（最新情報）" : "Official site / News", UwView.Core.SiteLinks.OfficialLink),
                     MakeLink(ja ? "概要（UwViewとは）" : "About UwView", UwView.Core.SiteLinks.AboutLink),
                     MakeLink(ja ? "お問い合わせ" : "Support / Contact", UwView.Core.SiteLinks.SupportLink),
+                    MakeFeedbackButton(ja),
                     MakeLink("GitHub", UwView.Core.SiteLinks.GitHubRepoLink),
                 },
             },
@@ -308,6 +351,7 @@ public partial class App : Application
             win.ShowDialog(owner);
         else
             win.Show();
+        return win;
     }
 
     /// <summary>ビルド番号（コンパイル日時 yy.MM.dd.HH）を AssemblyMetadata から取得。</summary>
@@ -317,6 +361,20 @@ public partial class App : Application
             if (a is System.Reflection.AssemblyMetadataAttribute m && m.Key == "BuildNumber")
                 return m.Value ?? "";
         return "";
+    }
+
+    /// <summary>について の窓の「改善」（お問い合わせのすぐ下）。</summary>
+    private static Avalonia.Controls.Button MakeFeedbackButton(bool ja)
+    {
+        var b = new Avalonia.Controls.Button
+        {
+            Name = "AboutFeedback",
+            Content = Localizer.Instance["HelpFeedback"],
+            Margin = new Thickness(0, 2, 0, 2),
+        };
+        Avalonia.Controls.ToolTip.SetTip(b, Localizer.Instance["FeedbackTip"]);
+        b.Click += (_, _) => OpenFeedback(Avalonia.Controls.TopLevel.GetTopLevel(b) as Avalonia.Controls.Window);
+        return b;
     }
 
     /// <summary>ラベル付きリンク（表示文字は label、開く先は url）。</summary>

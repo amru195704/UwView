@@ -50,8 +50,12 @@ sealed class Program
         // 支援の案内（帯）は無料版の本体だけが出す（同じ部品を使う別のアプリでは出ない。指示-20261113-05）
         UwView.Core.SupportPrompt.Available = true;
         // 画面を出す先や画面用のライブラリ（libfontconfig・libX11 など）が無い Linux では、スタックを出して落ちず、案内を出す
+        // 処理されなかった例外を設定の置き場所の logs/crash.log に残す（「改善」ボタンで、伏せた要約を投稿ページに渡せる）
+        UwView.Services.CrashLog.Install(
+            System.IO.Path.Combine(System.IO.Path.GetDirectoryName(UwView.Services.AppSettings.FilePath)!, "logs"),
+            "UwView", UwView.App.VersionText(typeof(UwView.App).Assembly));
         return LinuxStartCheck.Guard("UwView", "uvf", Japanese,
-                                     () => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args));
+                                     () => UwView.Services.CrashLog.Run(() => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args)));
     }
 
     /// <summary>アプリの設定で選んだ言語が日本語か。</summary>
