@@ -12,6 +12,14 @@
             <NativeMenuItemSeparator />
             <!-- 設定の画面（キーの割り当てなど。v1.8.2 extFS E-3） -->
             <NativeMenuItem Header="設定…" Click="OnSettingsClick" Gesture="Cmd+OemComma" />
+            <!-- Avalonia の英語の既定の項目（Hide・Hide Others・Show All・Quit）の代わり（既定の項目は UwView.Desktop の MacOSPlatformOptions で出さない）。
+                 文言は SetupAppMenu で画面の言語に合わせる。Services（サービス）は Avalonia から作れないので置かない -->
+            <NativeMenuItemSeparator />
+            <NativeMenuItem Header="Hide UwView" Click="OnHideClick" Gesture="Cmd+H" />
+            <NativeMenuItem Header="Hide Others" Click="OnHideOthersClick" Gesture="Cmd+Alt+H" />
+            <NativeMenuItem Header="Show All" Click="OnShowAllClick" />
+            <NativeMenuItemSeparator />
+            <NativeMenuItem Header="Quit UwView" Click="OnQuitClick" Gesture="Cmd+Q" />
         </NativeMenu>
     </NativeMenu.Menu>
 

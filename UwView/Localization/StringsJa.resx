@@ -207,7 +207,7 @@
   <data name="CloseAll" xml:space="preserve"><value>すべて閉じる</value></data>
   <data name="HelpNews" xml:space="preserve"><value>最新情報</value></data>
   <data name="HelpSupport" xml:space="preserve"><value>お問い合わせ</value></data>
-  <data name="HelpFeedback" xml:space="preserve"><value>改善</value></data>
+  <data name="HelpFeedback" xml:space="preserve"><value>改善提案</value></data>
   <data name="FeedbackTip" xml:space="preserve"><value>要望・不具合・その他を投稿ページに書きます（ブラウザで開きます）</value></data>
   <data name="CliCommandMenu" xml:space="preserve"><value>コマンドライン設定…</value></data>
   <data name="HelpHowTo" xml:space="preserve"><value>使い方</value></data>

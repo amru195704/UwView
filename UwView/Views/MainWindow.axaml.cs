@@ -16,6 +16,30 @@ public partial class MainWindow : Window
         Title = AppEdition.TitleFor(Title ?? "UwView(uvf)");
         // macOS はシステムメニューバー（NativeMenu）を使うのでウィンドウ内メニューは隠す。
         WinMenu.IsVisible = !OperatingSystem.IsMacOS();
+        _menuBarLang = Localizer.Instance.Culture.TwoLetterISOLanguageName;
+        Localizer.Instance.PropertyChanged += OnLanguageChanged;
+    }
+
+    /// <summary>メニューバーの見出しを最後に出したときの言語（同じ言語なら入れ直さない）。</summary>
+    private string _menuBarLang;
+
+    /// <summary>
+    /// mac のメニューバーの見出し（ファイル・ヘルプ）は、Header を替えただけでは描き直されない。言語が替わったら上の段を入れ直す。
+    /// {loc:Localize} の見出しが替わったあとにするため、画面の仕事のあとに回す。
+    /// </summary>
+    private void OnLanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        string lang = Localizer.Instance.Culture.TwoLetterISOLanguageName;
+        if (lang == _menuBarLang) return;
+        _menuBarLang = lang;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => MacAppMenu.RefreshMenuBar(NativeMenu.GetMenu(this)),
+                                                    Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        Localizer.Instance.PropertyChanged -= OnLanguageChanged;
+        base.OnClosed(e);
     }
 
     /// <summary>

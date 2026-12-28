@@ -50,7 +50,7 @@ sealed class Program
         // 支援の案内（帯）は無料版の本体だけが出す（同じ部品を使う別のアプリでは出ない。指示-20261113-05）
         UwView.Core.SupportPrompt.Available = true;
         // 画面を出す先や画面用のライブラリ（libfontconfig・libX11 など）が無い Linux では、スタックを出して落ちず、案内を出す
-        // 処理されなかった例外を設定の置き場所の logs/crash.log に残す（「改善」ボタンで、伏せた要約を投稿ページに渡せる）
+        // 処理されなかった例外を設定の置き場所の logs/crash.log に残す（「改善提案」ボタンで、伏せた要約を投稿ページに渡せる）
         UwView.Services.CrashLog.Install(
             System.IO.Path.Combine(System.IO.Path.GetDirectoryName(UwView.Services.AppSettings.FilePath)!, "logs"),
             "UwView", UwView.App.VersionText(typeof(UwView.App).Assembly));
@@ -97,11 +97,15 @@ sealed class Program
         return UvfCli.RunAsync(args, env, cts.Token).GetAwaiter().GetResult();
     }
 
+    /// <summary>mac: アプリ名のメニューに Avalonia の英語の既定の項目を出さない（隠す・終了などは App.axaml に画面の言語で置く）。</summary>
+    internal static readonly MacOSPlatformOptions MacOptions = new() { DisableDefaultApplicationMenuItems = true };
+
     // Avalonia configuration, don't remove; also used by visual designer.
     public static AppBuilder BuildAvaloniaApp()
     {
         AppBuilder b = AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            .With(MacOptions)
 #if DEBUG
             .WithDeveloperTools()
 #endif

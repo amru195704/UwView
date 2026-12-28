@@ -200,7 +200,6 @@ public partial class App : Application
                 Settings.Save();
             };
             Services.CrashLog.WatchUi(desktop);
-            SetupAppMenu();
         }
         else if (ApplicationLifetime is IActivityApplicationLifetime singleViewFactoryApplicationLifetime)
         {
@@ -216,20 +215,40 @@ public partial class App : Application
                 : view;
         }
 
+        // アプリ名のメニューの文言（起動のときと、言語を切り替えたとき）
+        SetupAppMenu();
+        Localizer.Instance.PropertyChanged += (_, _) => SetupAppMenu();
+
         base.OnFrameworkInitializationCompleted();
     }
 
-    /// <summary>macOS アプリメニュー（App.axaml の NativeMenu）の About 文言を UI 言語へ合わせる。</summary>
+    /// <summary>macOS アプリメニュー（App.axaml の NativeMenu）の文言を UI 言語へ合わせる。</summary>
     private void SetupAppMenu()
     {
         bool ja = Localizer.Instance.Culture.TwoLetterISOLanguageName == "ja";
-        // 定義順: [0]=About, [1]=区切り, [2]=設定
+        // 定義順: [0]=About, [1]=区切り, [2]=設定, [3]=区切り, [4]=隠す, [5]=ほかを隠す, [6]=すべてを表示, [7]=区切り, [8]=終了
         if (Avalonia.Controls.NativeMenu.GetMenu(this) is not { } menu) return;
         if (menu.Items is [Avalonia.Controls.NativeMenuItem about, ..])
             about.Header = ja ? "UwView について" : "About UwView";
         if (menu.Items.Count > 2 && menu.Items[2] is Avalonia.Controls.NativeMenuItem settings)
             settings.Header = Localizer.Instance["SettingsOpen"];
+        Set(4, ja ? "UwView を隠す" : "Hide UwView");
+        Set(5, ja ? "ほかを隠す" : "Hide Others");
+        Set(6, ja ? "すべてを表示" : "Show All");
+        Set(8, ja ? "UwView を終了" : "Quit UwView");
+
+        void Set(int i, string text)
+        {
+            if (i < menu.Items.Count && menu.Items[i] is Avalonia.Controls.NativeMenuItem item) item.Header = text;
+        }
     }
+
+    // mac のアプリ名のメニュー: 隠す・ほかを隠す・すべてを表示・終了（終了は ShutdownRequested を通るので、タブの構成も今までどおり残る）
+    private void OnHideClick(object? sender, System.EventArgs e) => Services.MacAppMenu.Hide();
+    private void OnHideOthersClick(object? sender, System.EventArgs e) => Services.MacAppMenu.HideOthers();
+    private void OnShowAllClick(object? sender, System.EventArgs e) => Services.MacAppMenu.ShowAll();
+    private void OnQuitClick(object? sender, System.EventArgs e)
+        => (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.TryShutdown();
 
     // ── File / Help メニューの動作（File 操作は現在のメイン画面へ委譲）────
     public static System.Action? RequestOpenFile;
@@ -248,7 +267,7 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// 「改善」: 要望・不具合・その他を書く投稿ページをブラウザで開く（値は URL の # の後ろ）。
+    /// 「改善提案」: 要望・不具合・その他を書く投稿ページをブラウザで開く（値は URL の # の後ろ）。
     /// まだ渡していないクラッシュの記録があれば、先に小さな窓で渡す文を見せる。
     /// </summary>
     internal static void OpenFeedback(Avalonia.Controls.Window? owner = null)
@@ -363,7 +382,7 @@ public partial class App : Application
         return "";
     }
 
-    /// <summary>について の窓の「改善」（お問い合わせのすぐ下）。</summary>
+    /// <summary>について の窓の「改善提案」（お問い合わせのすぐ下）。</summary>
     private static Avalonia.Controls.Button MakeFeedbackButton(bool ja)
     {
         var b = new Avalonia.Controls.Button

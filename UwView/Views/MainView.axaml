@@ -161,7 +161,7 @@
                           ToolTip.Tip="{loc:Localize LanguageLabel}"
                           ItemsSource="{Binding Languages}"
                           SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}" />
-                <!-- 「改善」: 要望・不具合・その他を書く投稿ページをブラウザで開く -->
+                <!-- 「改善提案」: 要望・不具合・その他を書く投稿ページをブラウザで開く -->
                 <Button x:Name="FeedbackButton" Content="{loc:Localize HelpFeedback}" Margin="6,0,0,0"
                         ToolTip.Tip="{loc:Localize FeedbackTip}" Click="OnFeedbackClick" />
             </StackPanel>

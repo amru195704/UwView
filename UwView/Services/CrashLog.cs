@@ -2,7 +2,7 @@
 // 受け止めるもの: AppDomain.UnhandledException・TaskScheduler.UnobservedTaskException・画面のスレッド（Dispatcher.UIThread.UnhandledException）・
 // 画面の起動から終了まで（Main の StartWithClassicDesktopLifetime）で投げられた例外。
 // 書くもの: 時刻・アプリ・版・OS・どこで受け止めたか・例外の名前と文とスタック（Exception.ToString）。ファイルの中身・キーは書かない（例外の文にパスが入ることはある）。
-// 「改善」ボタンはこの記録を読まない。落ちる所で受け止めた 1 件を書くたびに、例外の物そのものから作った要約（型の名前とスタックだけ。
+// 「改善提案」ボタンはこの記録を読まない。落ちる所で受け止めた 1 件を書くたびに、例外の物そのものから作った要約（型の名前とスタックだけ。
 // 例外の文は入れない）を同じフォルダの crash-summary.json に書き、ボタンはそれだけを読む（Feedback.cs）。落ちない記録（終了の処理の中・
 // タスクの見落とし・記録して先へ進む物）は要約にしない。要約が書けなくても、この記録と落ち方は変わらない。
 // 書く場所: アプリの設定の置き場所の下の logs/crash.log（利用者のファイルと混ざらない）。1 MB を超えたら crash.log.1 に回す。

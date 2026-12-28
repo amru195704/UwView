@@ -1,4 +1,4 @@
-// 「改善」ボタンを押したときの流れと、クラッシュの記録があるときの小さな窓。
+// 「改善提案」ボタンを押したときの流れと、クラッシュの記録があるときの小さな窓。
 // 記録が無ければ窓を出さずに投稿ページを開く。あれば渡す文をそのまま見せ、「クラッシュの記録も送る」を選べるようにする。
 // アプリからは送らない（送ったかどうかも分からないので「送った」とは書かない）。ページに渡した記録は、次から自動では出さない。
 // このファイルは Uw シリーズの画面のアプリで同じ物を使う。違うのは先頭の名前空間だけ。
@@ -42,7 +42,7 @@ internal static class FeedbackFlow
         return with.CrashIncluded is null ? new FeedbackPlan(plain, null, null) : new FeedbackPlan(plain, crash, with);
     }
 
-    /// <summary>「改善」ボタン・メニューから呼ぶ。open は既定のブラウザで URL を開く処理（アプリの今の物）。投げない。</summary>
+    /// <summary>「改善提案」ボタン・メニューから呼ぶ。open は既定のブラウザで URL を開く処理（アプリの今の物）。投げない。</summary>
     public static async Task RunAsync(Window? owner, FeedbackContext ctx, Action<string> open)
     {
         FeedbackPlan plan;
@@ -100,7 +100,7 @@ internal sealed class FeedbackWindow : Window
     {
         _plan = plan;
         string T(string j, string e) => ja ? j : e;
-        Title = T("改善の投稿", "Send feedback");
+        Title = T("改善提案の投稿", "Send feedback");
         Width = 560;
         SizeToContent = SizeToContent.Height;
         CanResize = false;

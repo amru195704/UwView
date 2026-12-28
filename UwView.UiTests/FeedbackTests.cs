@@ -1,4 +1,4 @@
-// 「改善」ボタンの共通の部品（Feedback.cs・FeedbackWindow.cs の流れ・CrashLog.cs との組み合わせ）の試験。
+// 「改善提案」ボタンの共通の部品（Feedback.cs・FeedbackWindow.cs の流れ・CrashLog.cs との組み合わせ）の試験。
 // Uw シリーズの画面のアプリで同じ物を使う。違うのは先頭の using・名前空間と、製品名（App）だけ。
 using System;
 using System.IO;

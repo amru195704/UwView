@@ -1,4 +1,4 @@
-// 「改善」ボタン（主の窓の道具の並び・ヘルプのメニュー・について の窓）と、クラッシュの記録の窓の試験。共通の部品の試験は FeedbackTests.cs。
+// 「改善提案」ボタン（主の窓の道具の並び・ヘルプのメニュー・について の窓）と、クラッシュの記録の窓の試験。共通の部品の試験は FeedbackTests.cs。
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -29,7 +29,7 @@ public class FeedbackUiTests
         try
         {
             var b = view.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "FeedbackButton");
-            Assert.Equal("改善", b.Content);
+            Assert.Equal("改善提案", b.Content);
             Assert.Equal("要望・不具合・その他を投稿ページに書きます（ブラウザで開きます）", ToolTip.GetTip(b));
             b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             string url = Assert.Single(opened);
@@ -39,18 +39,18 @@ public class FeedbackUiTests
             // ヘルプ（mac のメニューバー）: お問い合わせのすぐ下
             var help = NativeMenu.GetMenu(w)!.Items.OfType<NativeMenuItem>().Single(i => i.Header == Localizer.Instance["HelpMenu"]).Menu!;
             var heads = Heads(help);
-            Assert.Equal("改善", heads[Array.IndexOf(heads, "お問い合わせ") + 1]);
+            Assert.Equal("改善提案", heads[Array.IndexOf(heads, "お問い合わせ") + 1]);
             // ヘルプ（Windows・Linux の窓の中のメニュー）
             var win = w.FindControl<Menu>("WinMenu")!;
             var winHelp = win.Items.OfType<MenuItem>().Single(i => (string?)i.Header == Localizer.Instance["HelpMenu"]);
             var winHeads = winHelp.Items.Select(i => i is MenuItem mi ? (string?)mi.Header ?? "" : "—").ToArray();
-            Assert.Equal("改善", winHeads[Array.IndexOf(winHeads, "お問い合わせ") + 1]);
+            Assert.Equal("改善提案", winHeads[Array.IndexOf(winHeads, "お問い合わせ") + 1]);
 
             // について の窓
             var about = App.ShowAbout();
             Dispatcher.UIThread.RunJobs();
             var ab = about.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "AboutFeedback");
-            Assert.Equal("改善", ab.Content);
+            Assert.Equal("改善提案", ab.Content);
             opened.Clear();
             ab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.StartsWith(UwView.Services.Feedback.PageJa + "#app=UwView&", Assert.Single(opened));
@@ -91,7 +91,7 @@ public class FeedbackUiTests
                 Assert.Equal(url.CrashIncluded, w.CrashText.Text);
                 Assert.True(w.CrashText.IsReadOnly);
                 Assert.True(w.SendCrash.IsChecked);
-                Assert.Equal(ja ? "改善の投稿" : "Send feedback", w.Title);
+                Assert.Equal(ja ? "改善提案の投稿" : "Send feedback", w.Title);
                 Assert.Equal(ja ? "クラッシュの記録も送る" : "Also send the crash record", w.SendCrash.Content);
                 Assert.Equal(ja ? "記録をコピー" : "Copy record", w.CopyButton.Content);
                 Assert.Equal(ja ? "ページを開く" : "Open page", w.OpenButton.Content);
