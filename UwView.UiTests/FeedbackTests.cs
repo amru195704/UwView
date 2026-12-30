@@ -103,6 +103,74 @@ public class FeedbackTests
         Assert.Equal(id, File.ReadAllText(Path.Combine(dir, Feedback.IdFileName)).Trim());
     }
 
+    /// <summary>アプリを起動し直したことにする（この起動の間に返した番号の控えを消す）。</summary>
+    internal static void Restart()
+        => ((System.Collections.IDictionary)typeof(Feedback).GetField("Given", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!).Clear();
+
+    private static string IdOf(FeedbackContext c) => System.Text.RegularExpressions.Regex.Match(FeedbackFlow.Prepare(c).PlainUrl, "&id=([A-Za-z0-9-]+)").Groups[1].Value;
+
+    [Fact]
+    public void についてに出す1行は改善提案で渡す番号と同じ()
+    {
+        string dir = NewFolder();
+        string file = Path.Combine(dir, Feedback.IdFileName);
+        // 番号が無い → 作って保存する
+        string line = Feedback.DeviceLine(dir, App, true);
+        string id = File.ReadAllText(file).Trim();
+        Assert.True(Feedback.IsDeviceNumber(App, id));
+        Assert.Equal("端末番号: " + id, line);
+        Assert.Equal("Device number: " + id, Feedback.DeviceLine(dir, App, false));
+        var ctx = new FeedbackContext(App, "3.1.2", null, dir, null, true);
+        Assert.Equal(id, IdOf(ctx));
+        // 番号がある → 起動し直しても変えない。ファイルも書き換えない
+        File.WriteAllText(file, "  " + id + "\r\n\r\n");
+        Restart();
+        Assert.Equal("端末番号: " + id, Feedback.DeviceLine(dir, App, true));
+        Assert.Equal(id, IdOf(ctx));
+        Assert.Equal("  " + id + "\r\n\r\n", File.ReadAllText(file));
+        // 形が違う（空・別の製品・読み違えやすい字）→ 作り直して保存し、両方で同じ番号を使う
+        foreach (string bad in new[] { "", "壊れた中身", "Other-2345-6789", App + "-0O1I-2345", App + "-2345-6789-ABCD" })
+        {
+            File.WriteAllText(file, bad);
+            Restart();
+            string made = Feedback.DeviceLine(dir, App, true)["端末番号: ".Length..];
+            Assert.True(Feedback.IsDeviceNumber(App, made));
+            Assert.Equal(made, File.ReadAllText(file).Trim());
+            Assert.Equal(made, IdOf(ctx));
+        }
+    }
+
+    [Fact]
+    public void 端末番号を保存できない間も同じ起動では同じ番号で保存できるようになれば保存する()
+    {
+        string dir = NewFolder();
+        string blocked = Path.Combine(dir, "ファイル");
+        File.WriteAllText(blocked, "x");   // フォルダの代わりにファイルがある → 保存できない
+        foreach (string? folder in new[] { blocked, null })
+        {
+            var ctx = new FeedbackContext(App, "3.1.2", null, folder, null, false);
+            string id = Feedback.DeviceLine(folder, App, false)["Device number: ".Length..];
+            Assert.True(Feedback.IsDeviceNumber(App, id));
+            Assert.Equal(id, IdOf(ctx));
+            Assert.Equal("端末番号: " + id, Feedback.DeviceLine(folder, App, true));
+            // 先に「改善提案」を押しても同じ
+            Restart();
+            string first = IdOf(ctx);
+            Assert.Equal("端末番号: " + first, Feedback.DeviceLine(folder, App, true));
+        }
+        // 後から保存できるようになった → 見せた番号を保存し、起動し直しても使う
+        string shown = Feedback.DeviceNumber(blocked, App);
+        File.Delete(blocked);
+        Assert.Equal(shown, Feedback.DeviceNumber(blocked, App));
+        Assert.Equal(shown, File.ReadAllText(Path.Combine(blocked, Feedback.IdFileName)).Trim());
+        Restart();
+        Assert.Equal(shown, Feedback.DeviceNumber(blocked, App));
+        // 開いている間にファイルが消えても、見せた番号のまま保存し直す
+        File.Delete(Path.Combine(blocked, Feedback.IdFileName));
+        Assert.Equal(shown, Feedback.DeviceNumber(blocked, App));
+        Assert.Equal(shown, File.ReadAllText(Path.Combine(blocked, Feedback.IdFileName)).Trim());
+    }
+
     // ── 伏せる ──────────────────────────────────────────
 
     [Theory]

@@ -272,13 +272,18 @@ public partial class App : Application
     /// </summary>
     internal static void OpenFeedback(Avalonia.Controls.Window? owner = null)
     {
+        owner ??= (Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+        _ = Services.FeedbackFlow.RunAsync(owner, FeedbackValues(), OpenFeedbackUrl ?? OpenFeedbackPage);
+    }
+
+    /// <summary>「改善提案」で渡す値（「について」の窓の端末番号も、ここの製品名と置き場所を使う）。</summary>
+    private static Services.FeedbackContext FeedbackValues()
+    {
         var asm = typeof(App).Assembly;
         bool ja = Localizer.Instance.Culture.TwoLetterISOLanguageName == "ja";
         string? folder = null;
         try { folder = System.IO.Path.GetDirectoryName(Services.AppSettings.FilePath); } catch { }
-        owner ??= (Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
-        var ctx = new Services.FeedbackContext("UwView", VersionText(asm), BuildNo(asm), folder, Services.CrashLog.FilePath, ja);
-        _ = Services.FeedbackFlow.RunAsync(owner, ctx, OpenFeedbackUrl ?? OpenFeedbackPage);
+        return new Services.FeedbackContext("UwView", VersionText(asm), BuildNo(asm), folder, Services.CrashLog.FilePath, ja);
     }
 
     /// <summary>試験用: 投稿ページを開く代わりに呼ぶ。</summary>
@@ -334,6 +339,7 @@ public partial class App : Application
         bool ja = Localizer.Instance.Culture.TwoLetterISOLanguageName == "ja";
         string ver = VersionText(typeof(App).Assembly);
         string build = BuildNo(typeof(App).Assembly);
+        var fb = FeedbackValues();
         var win = new Avalonia.Controls.Window
         {
             Title = UwView.Core.AppEdition.Decorate(ja ? "UwView について" : "About UwView"),
@@ -350,6 +356,9 @@ public partial class App : Application
                     { Text = UwView.Core.AppEdition.Decorate("UwView"), FontSize = 26, FontWeight = Avalonia.Media.FontWeight.Bold },
                     new Avalonia.Controls.TextBlock
                     { Text = string.IsNullOrEmpty(build) ? $"Version {ver}" : $"Version {ver}  (build {build})" },
+                    // 選んで写せる。Tab では止まらず、右クリックのメニューも出さない（見た目と操作は前のまま）
+                    new Avalonia.Controls.SelectableTextBlock
+                    { Name = "AboutDevice", IsTabStop = false, ContextFlyout = null, Background = Avalonia.Media.Brushes.Transparent, Text = Services.Feedback.DeviceLine(fb.SettingsFolder, fb.App, ja) },
                     new Avalonia.Controls.TextBlock
                     {
                         Text = ja ? "巨大テキストファイルを一瞬で開く軽量ビューア"

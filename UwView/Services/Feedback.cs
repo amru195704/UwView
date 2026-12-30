@@ -1,7 +1,7 @@
 // 「改善提案」ボタン: 要望・不具合・その他を書く投稿ページをブラウザで開く。アプリからは何も送らない。
 // 送るのは、利用者がページで中身を見て送信を押したときだけ。値は URL の # の後ろに付ける（サーバーの記録と参照元に残さない）。
 // 渡す物: app（製品名）・ver（版とビルド番号）・os（OS の種類・版・CPU）・id（端末番号）・crash（クラッシュの記録の要約。ある時だけ）。
-// 端末番号はこのボタンのためだけに乱数で作る（ライセンスの確認に使う番号は使わず、そこから計算もしない。機械名・ユーザー名も使わない）。
+// 端末番号はこのボタンのためだけに乱数で作り、「について」の窓にも同じ番号を出す（ライセンスの確認に使う番号は使わず、そこから計算もしない。機械名・ユーザー名も使わない）。
 // クラッシュの記録は伏せた要約だけを渡す（時刻・版・どこで受け止めたか・例外の種類・スタックの上の方）。例外の文は渡さない。
 // このファイルは Uw シリーズの画面のアプリで同じ物を使う。違うのは先頭の名前空間だけ。
 using System;
@@ -64,37 +64,51 @@ internal static partial class Feedback
     public static bool IsDeviceNumber(string app, string? s)
         => s is not null && Regex.IsMatch(s, "^" + Regex.Escape(app) + "-[" + IdAlphabet + "]{4}-[" + IdAlphabet + "]{4}$");
 
+    // この起動の間に返した番号（置き場所と製品名ごと）。保存できない環境でも、「について」に出した番号と「改善提案」で渡す番号を同じにする。
+    private static readonly Dictionary<(string Folder, string App), string> Given = [];
+
     /// <summary>
-    /// 保存した端末番号を返す。無い・形が違うときは作って保存する。保存できなくても作った番号を返す（投稿ページは開く）。投げない。
+    /// 保存した端末番号を返す。無い・形が違うときは作って保存する。保存できなくても作った番号を返す（窓も投稿ページも開く）。投げない。
+    /// 同じ起動の間は同じ番号を返す（保存できていなければ、呼ばれるたびに同じ番号の保存を試みる）。
+    /// 呼ぶのは「について」の窓を開いた時と「改善提案」を押した時だけ（起動だけでは作らない）。
     /// </summary>
     public static string DeviceNumber(string? settingsFolder, string app)
     {
-        string? path = null;
-        try
+        lock (Given)
         {
-            if (!string.IsNullOrEmpty(settingsFolder))
+            string? path = null, saved = null;
+            try
             {
-                path = Path.Combine(settingsFolder, IdFileName);
-                if (File.Exists(path))
+                if (!string.IsNullOrEmpty(settingsFolder))
                 {
-                    string old = File.ReadAllText(path).Trim();
-                    if (IsDeviceNumber(app, old)) return old;
+                    path = Path.Combine(settingsFolder, IdFileName);
+                    if (File.Exists(path))
+                    {
+                        string old = File.ReadAllText(path).Trim();
+                        if (IsDeviceNumber(app, old)) saved = old;
+                    }
                 }
             }
-        }
-        catch { /* 読めなければ作り直す */ }
-        string id = NewDeviceNumber(app);
-        try
-        {
-            if (path is not null)
+            catch { /* 読めなければ作り直す */ }
+            var key = (settingsFolder ?? "", app);
+            if (!Given.TryGetValue(key, out string? id)) Given[key] = id = saved ?? NewDeviceNumber(app);
+            if (saved is not null) return id;   // 形の合う番号が保存してあれば書き換えない
+            try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, id + "\n", new UTF8Encoding(false));
+                if (path is not null)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    File.WriteAllText(path, id + "\n", new UTF8Encoding(false));
+                }
             }
+            catch { /* 保存できなくても開く */ }
+            return id;
         }
-        catch { /* 保存できなくても開く */ }
-        return id;
     }
+
+    /// <summary>「について」の窓に出す端末番号の 1 行（見出しは投稿ページの欄と同じ）。</summary>
+    public static string DeviceLine(string? settingsFolder, string app, bool ja)
+        => (ja ? "端末番号: " : "Device number: ") + DeviceNumber(settingsFolder, app);
 
     // ── OS・版 ──────────────────────────────────────────
 
