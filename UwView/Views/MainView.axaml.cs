@@ -60,6 +60,7 @@ public partial class MainView : UserControl
             TextView.ShowLineNumbers = LineNumberCheck.IsChecked ?? true;
             TextView.InvalidateVisual();
         };
+        _encodingSwitch = new EncodingSwitch(this, view => ShowOverlay(view, preferredWidth: 460, centered: true));
         EncodingCombo.SelectionChanged += OnEncodingChanged;
 
         // 検索（§11-①②⑥）
@@ -233,7 +234,7 @@ public partial class MainView : UserControl
         // ツールバーの文字コード選択・検索条件・トグル状態を Active タブのものへ復元
         _suppressEncodingApply = true;
         _vm!.SelectedEncoding = _vm.EncodingOptions.First(
-            o => o.Choice == (tab?.SelectedEncoding ?? EncodingChoice.Auto));
+            o => o.Choice == (tab?.PendingEncoding ?? tab?.SelectedEncoding ?? EncodingChoice.Auto));
         _suppressEncodingApply = false;
 
         _suppressToggleApply = true;
@@ -276,12 +277,19 @@ public partial class MainView : UserControl
         if (_ownerClosed || _vm?.ActiveTab is not { } tab) return;
         var text = (_vm.SearchText ?? "").Trim();
         if (text.Length == 0) { ClearSearch(); return; }
+        if (tab.EncodingChanging is not null) { _ = SearchAfterEncodingAsync(tab); return; }   // 分け直しの後の行で探す
 
+        PushSearchHistory(text); // Ver1.1-A: 検索履歴に追加
+        StartSearch(tab, new SearchOptions(text, _vm.SearchIsRegex, _vm.SearchIgnoreCase));
+    }
+
+    private void StartSearch(DocumentTabViewModel tab, SearchOptions options)
+    {
+        string text = options.Pattern;
         _autoPopupPending = true; // 完了時に結果一覧を自動表示
         _currentHitOrdinal = 0;   // 新しい検索なので「C/Total」の C をリセット
         ForgetMultiSearch(tab.Session);
         TextView.ClearEmphasis(); // 前の検索/ジャンプの強調を消し、次へ/前への基準もリセット
-        PushSearchHistory(text); // Ver1.1-A: 検索履歴に追加
 
         var session = tab.Session;
         session.GrowSearch = true;   // 1 本のファイルの検索なので、末尾追従中は追記された分も探す
@@ -294,7 +302,7 @@ public partial class MainView : UserControl
         _searchSession = session;
 
         _ = WatchSearchEndAsync(session, task,
-            session.StartSearchAsync(new SearchOptions(text, _vm.SearchIsRegex, _vm.SearchIgnoreCase)));
+            session.StartSearchAsync(options));
         TextView.Refresh(); // ハイライト regex は即時有効
     }
 
@@ -1180,15 +1188,75 @@ public partial class MainView : UserControl
         await OpenPathsAsync(paths);   // 圧縮ファイルなら方式を尋ねる
     }
 
-    // ── 文字コード手動切替（索引再構築なし §4.6）──────────────
+    // ── 文字コード手動切替（行の分け方が変わらなければ索引再構築なし §4.6）──────────────
+
+    private EncodingSwitch _encodingSwitch = null!;
 
     private void OnEncodingChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_suppressEncodingApply || _vm?.ActiveTab is not { } tab || _vm.SelectedEncoding is null) return;
-        tab.SelectedEncoding = _vm.SelectedEncoding.Choice;
-        tab.Session.SetEncoding(ResolveEncoding(tab.Session.DetectedEncoding, tab.SelectedEncoding));
+        _ = ApplyEncodingAsync(tab, _vm.SelectedEncoding.Choice);
+    }
+
+    /// <summary>タブの文字コードを替える。行の分け方が変わるときは索引を作り直し、検索していれば同じ条件で探し直す。</summary>
+    internal async Task ApplyEncodingAsync(DocumentTabViewModel tab, EncodingChoice choice)
+    {
+        var session = tab.Session;
+        var (outcome, search) = await _encodingSwitch.RunAsync(tab, choice, ResolveEncoding(session.DetectedEncoding, choice));
+        if (outcome == DocumentSession.EncodingChange.Superseded || _vm is null || !_vm.Tabs.Contains(tab)) return;
+
+        bool active = ReferenceEquals(_vm.ActiveTab, tab);
+        if (active)
+        {
+            _suppressEncodingApply = true;
+            _vm.SelectedEncoding = _vm.EncodingOptions.First(o => o.Choice == tab.SelectedEncoding);
+            _suppressEncodingApply = false;
+        }
+        if (outcome == DocumentSession.EncodingChange.Failed) SetTransientStatus(EncodingSwitch.FailedText);
+        if (outcome == DocumentSession.EncodingChange.Rebuilt)
+        {
+            // 探している途中だったなら、その検索の窓は「0 件」で締めずに閉じ、初めから探し直す
+            bool searching = ReferenceEquals(_searchSession, session) && _searchTask is { } task && ReferenceEquals(CurrentTask, task);
+            if (searching)
+            {
+                _autoPopupPending = false;
+                EndTaskProgress(_searchTask!, null);
+            }
+            if (active)
+            {
+                _currentHitOrdinal = 0;
+                TextView.Session = session;   // 選択・強調・飛び先は前の分け方の行なので、持ち越さない
+                TextView.ResetHScroll();
+                Minimap.ViewOffset = TextView.CurrentOffset;
+            }
+            if (search is not null && !_ownerClosed)
+            {
+                if (searching && active) StartSearch(tab, search);
+                else
+                {
+                    _ = session.StartSearchAsync(search);
+                    if (active) SetTransientStatus(L["SearchedAgainAfterReload"]);
+                }
+            }
+        }
+        if (!active) return;
         UpdateEncodingInfo();
+        UpdateSearchInfo();
+        UpdateStatus();
         TextView.Refresh();
+    }
+
+    private bool _searchWaits;
+
+    /// <summary>行を分け直している間に検索を始めた: 終わってから、そのときの検索欄の語で探す。</summary>
+    private async Task SearchAfterEncodingAsync(DocumentTabViewModel tab)
+    {
+        SetTransientStatus(EncodingSwitch.SearchWaitsText);
+        if (_searchWaits) return;
+        _searchWaits = true;
+        try { await EncodingSwitch.WaitAsync(tab); }
+        finally { _searchWaits = false; }
+        if (ReferenceEquals(_vm?.ActiveTab, tab)) StartSearch();
     }
 
     private static Encoding ResolveEncoding(DetectedEncoding detected, EncodingChoice choice) => choice switch

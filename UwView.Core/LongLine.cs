@@ -66,4 +66,51 @@ public static class LongLine
         }
         finally { ArrayPool<byte>.Shared.Return(buf); }
     }
+
+    /// <summary>
+    /// 1 回の読みに収まらない行を、終わりまでメモリに読む（正規表現は行の全部に当てるため。<see cref="LineRegex"/>）。
+    /// <see cref="LineRegex.MaxLineBytes"/> を超えた分は持たず、行の終わりだけを探す。
+    /// </summary>
+    /// <param name="head">読み終えた行の頭（ファイル上の <paramref name="from"/> の直前まで）。</param>
+    /// <returns>(行の本文, 次の行の頭（区切りが無ければ読めた終わり）, 区切りがあったか)</returns>
+    public static async Task<(ReadOnlyMemory<byte> Line, long Next, bool FoundSeparator)> ReadAsync(
+        IByteSource src, ReadOnlyMemory<byte> head, long from, long end, LineSeparator sep, Observer? observer, CancellationToken ct)
+    {
+        const int Chunk = 1 << 20;
+        byte[] chunk = ArrayPool<byte>.Shared.Rent(Chunk);
+        try
+        {
+            byte[] line = new byte[Math.Max(head.Length * 2, Chunk)];
+            head.CopyTo(line);
+            int length = head.Length;
+            long pos = from;
+            while (pos < end)
+            {
+                ct.ThrowIfCancellationRequested();
+                // 2 バイトの区切りが読みの切れ目で割れないように、1 回ぶんを埋めてから見る
+                int want = (int)Math.Min(Chunk, end - pos), got = 0;
+                while (got < want)
+                {
+                    int n = await src.ReadAsync(pos + got, chunk.AsMemory(got, want - got), ct);
+                    if (n <= 0) break;
+                    observer?.Invoke(pos + got, chunk.AsSpan(got, n));
+                    got += n;
+                }
+                if (got == 0) break;
+                int sepAt = sep.IndexOfSeparator(chunk.AsSpan(0, got), 0);
+                int take = Math.Min(sepAt < 0 ? got : sepAt, LineRegex.MaxLineBytes - length);
+                if (take > 0)
+                {
+                    if (line.Length - length < take)
+                        Array.Resize(ref line, (int)Math.Min(LineRegex.MaxLineBytes, Math.Max(line.Length * 2L, length + take)));
+                    chunk.AsSpan(0, take).CopyTo(line.AsSpan(length));
+                    length += take;
+                }
+                if (sepAt >= 0) return (line.AsMemory(0, length), pos + sepAt + sep.UnitSize, true);
+                pos += got;
+            }
+            return (line.AsMemory(0, length), pos, false);
+        }
+        finally { ArrayPool<byte>.Shared.Return(chunk); }
+    }
 }

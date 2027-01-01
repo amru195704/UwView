@@ -16,8 +16,12 @@ public sealed class DocumentSession : IAsyncDisposable
     public string DisplayName { get; }
     public IByteSource Source { get; }
     public DetectedEncoding DetectedEncoding { get; }
-    public NewlineStyle Newline { get; }
-    public LineDocument Document { get; }
+    public NewlineStyle Newline => Document.Newline;
+    /// <summary>
+    /// 本文。行の分け方が変わる文字コードに替えると、別の物に入れ替わる（<see cref="ChangeEncodingAsync"/>）。
+    /// 前の物を持っている処理（保存など）は、前の分け方のまま最後まで続けられる。
+    /// </summary>
+    public LineDocument Document { get; private set; }
 
     // 表示状態（タブ切替で保持）
     public ViewMode Mode { get; set; } = ViewMode.Page;
@@ -68,7 +72,7 @@ public sealed class DocumentSession : IAsyncDisposable
         DisplayName = Path.GetFileName(path);
         Source = source;
         DetectedEncoding = enc;
-        Newline = newline;
+        _openedNewline = newline;
         Document = doc;
         TopByteOffset = enc.BomLength;
     }
@@ -138,8 +142,126 @@ public sealed class DocumentSession : IAsyncDisposable
         return true;
     }
 
-    /// <summary>手動の文字コード切替（索引再構築なし §4.6）。</summary>
+    /// <summary>行の分け方が変わらない文字コードに替える（索引再構築なし §4.6。変わるかもしれないときは <see cref="ChangeEncodingAsync"/>）。</summary>
     public void SetEncoding(Encoding encoding) => Document.Encoding = encoding;
+
+    // ── 行の分け方が変わる文字コードの切り替え ─────────────────
+
+    /// <summary>文字コードの切り替えの終わり方。</summary>
+    public enum EncodingChange
+    {
+        /// <summary>替えた（行の分け方は同じ。索引・検索の結果はそのまま）。</summary>
+        Applied,
+        /// <summary>替えて、行を分け直した（索引は作り直し、検索の結果は消えた）。</summary>
+        Rebuilt,
+        /// <summary>中止した（何も変わっていない）。</summary>
+        Cancelled,
+        /// <summary>読めずに終わった（何も変わっていない）。</summary>
+        Failed,
+        /// <summary>途中で別の文字コードに替えたか、閉じた（後の切り替えに任せる）。</summary>
+        Superseded,
+    }
+
+    private readonly NewlineStyle _openedNewline;   // 開いたときに判定した改行（判定した文字コードに戻すときに使う）
+    private CancellationTokenSource? _encodingCts;
+
+    /// <summary>行を分け直している割合（0..1）。</summary>
+    public double EncodingChangeProgress { get; private set; }
+
+    /// <summary>行の分け直しを中止する（前の文字コードと索引のまま残る）。</summary>
+    public void CancelEncodingChange() => _encodingCts?.Cancel();
+
+    /// <summary>その文字コードに替えると、行の分け方が変わりうるか（1 文字のバイト数か、その並びが変わる）。</summary>
+    public bool ChangesLines(Encoding encoding)
+    {
+        var now = LineSeparator.For(Document.Encoding, Newline);
+        return LineSeparator.For(encoding, Newline) != now;
+    }
+
+    /// <summary>
+    /// 文字コードを替える。行の分け方が変わらなければ、その場で替わる。
+    /// 変わるとき（UTF-16 へ・UTF-16 から・LE と BE）は、改行を判定し直し、新しい分け方の索引を<b>別に</b>作ってから、
+    /// 本文・索引・見ている位置・ブックマークを一度に入れ替える。それまでは何も変えないので、中止すれば前のまま残る。
+    /// </summary>
+    /// <param name="rebuilding">行の分け直しを始めるときに呼ぶ（進み具合を出す）。</param>
+    /// <returns>終わり方と、行を分け直したために消した検索（同じ条件で探し直すため。無ければ null）。</returns>
+    public async Task<(EncodingChange Outcome, SearchOptions? Search)> ChangeEncodingAsync(Encoding encoding, Action? rebuilding = null)
+    {
+        var previous = _encodingCts;
+        _encodingCts = null;         // 先に外す（止めた方がその場で続きを走らせても、「中止」ではなく「後に任せる」と分かる）
+        previous?.Cancel();
+        if (!ChangesLines(encoding))
+        {
+            SetEncoding(encoding);
+            return (EncodingChange.Applied, null);
+        }
+
+        var mine = _encodingCts = new CancellationTokenSource();
+        var ct = mine.Token;
+        EncodingChangeProgress = 0;
+        rebuilding?.Invoke();
+        try
+        {
+            // 改行の種類は、1 バイトの文字コードどうしでは同じ答えになる。開いたときの判定に戻るなら、判定し直さない
+            bool asOpened = encoding.CodePage == DetectedEncoding.Encoding.CodePage
+                || LineSeparator.For(encoding, _openedNewline).UnitSize == 1 && LineSeparator.For(DetectedEncoding.Encoding, _openedNewline).UnitSize == 1;
+            var newline = asOpened ? _openedNewline : await EncodingDetector.DetectNewlineAsync(Source, encoding: encoding, ct: ct);
+            var next = new LineDocument(Source, DetectedEncoding with { Encoding = encoding }, newline, Document.BlockLines);
+            await next.BuildIndexAsync(
+                new Progress<double>(p => { if (ReferenceEquals(_encodingCts, mine)) EncodingChangeProgress = p; }), ct);
+
+            // 新しい分け方での位置を調べる。調べる間に動いた（追記・スクロール・ブックマーク）なら調べ直す
+            (long Offset, long Line) top = default;
+            List<long> marks = [];
+            for (int i = 0; i < 20; i++)
+            {
+                long length = Source.Length, from = TopOffset();
+                long[] before = [.. _bookmarks];
+                async Task Map()
+                {
+                    if (next.Index!.FileLength < length) await next.Index.ExtendAsync(Source, ct);
+                    top = await next.LineContainingAsync(from, ct) ?? throw new IOException();
+                    marks = [];
+                    foreach (long mark in before)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        marks.Add((await next.LineContainingAsync(mark, ct) ?? throw new IOException()).Offset);
+                    }
+                }
+                if (OperatingSystem.IsBrowser()) await Map(); else await Task.Run(Map, ct);
+                ct.ThrowIfCancellationRequested();
+                if (Source.Length == length && TopOffset() == from && _bookmarks.SequenceEqual(before)) break;
+            }
+
+            // ここから先は待たない（途中の状態を見せない）
+            _encodingCts = null;
+            bool waiting = IsIndexing || !IsIndexed;   // 初めの索引の完成を、まだ知らせていない
+            CancelIndex();
+            var search = ActiveSearch;
+            Document = next;
+            TopByteOffset = top.Offset;
+            TopLine = top.Line;
+            Mode = ViewMode.Line;
+            FilterTopHitIndex = 0;
+            SearchHitLines = null;
+            ClearSearch();
+            if (_bookmarks.Count > 0) SetBookmarks(marks);
+            RaiseProgress();
+            if (waiting) IndexCompleted?.Invoke(this, EventArgs.Empty);
+            return (EncodingChange.Rebuilt, search);
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            if (_disposed || !ReferenceEquals(_encodingCts, mine)) return (EncodingChange.Superseded, null);
+            _encodingCts = null;
+            return (ct.IsCancellationRequested ? EncodingChange.Cancelled : EncodingChange.Failed, null);
+        }
+    }
+
+    /// <summary>画面の先頭の行のバイト位置。</summary>
+    private long TopOffset()
+        => Mode == ViewMode.Line && Index is { TotalLines: > 0 } index
+            ? Document.LineStartOffset(Math.Clamp(TopLine, 0, index.TotalLines - 1)) : TopByteOffset;
 
     private void RaiseProgress() => IndexProgressChanged?.Invoke(this, EventArgs.Empty);
 
@@ -713,6 +835,7 @@ public sealed class DocumentSession : IAsyncDisposable
         if (_disposed) return;
         _disposed = true;
         _cts?.Cancel();
+        _encodingCts?.Cancel();
         _searchCts?.Cancel();
         ForgetGrowth();
         _tailCts?.Cancel();

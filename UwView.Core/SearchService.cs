@@ -63,7 +63,6 @@ public static class SearchService
     /// （索引の有無で経路が分かれるため。ソースレビュー 2026-09-19 の指摘7）。
     /// </summary>
     private const int BufSize = 4 << 20;            // 4MB ブロック
-    private const int MaxLineMatchBytes = 64 * 1024; // 長大行はこの範囲でマッチ判定（デコードが要る経路のみ）
 
     public static Regex BuildRegex(SearchOptions options)
     {
@@ -104,13 +103,11 @@ public static class SearchService
         long contentBytes = Math.Max(1, fileLength - bomLength);
 
         // 探し方は CLI と同じところで決める。-i の素の文字列もバイトのまま畳める語ならバイトで探す
-        //（デコード＋正規表現だと長大行を先頭 64KB までしか見られず、索引ありと索引なしで
-        // 同じファイルの答えが変わっていた。再レビュー 2026-09-19 の指摘E）
+        //（再レビュー 2026-09-19 の指摘E）
         var plan = (prepared ?? PreparedSearch.Create(options)).For(encoding);
         bool literal = plan.IsLiteral;
         int literalLength = plan.Literal.Length;
-        Regex? regex = literal ? null : plan.Prepared.RentRegex();   // 同時に走るほかの検索と Regex を共有しない
-        Decoder? decoder = literal ? null : encoding.GetDecoder();
+        using var matcher = literal ? null : new LineRegex(plan.Prepared, encoding);   // 同時に走るほかの検索と Regex を共有しない
         var prefilter = plan.NewClueFinder();
         var watch = new ClueWatch(plan);   // 短い手がかりで絞れていなければ、途中から全行に当てる
         long limit = options.HitLimit;
@@ -122,7 +119,6 @@ public static class SearchService
         // バッファは常に行頭から始まる（未完の末尾行を先頭へ繰り越す）
         // carry は最大 BufSize 弱 + 追加読み BufSize → 2 倍を確保
         byte[] buf = ArrayPool<byte>.Shared.Rent(BufSize * 2);
-        char[] chars = literal ? [] : ArrayPool<char>.Shared.Rent(MaxLineMatchBytes + 16);
         try
         {
             long bufBase = bomLength;  // buf[0] のファイル上オフセット
@@ -148,9 +144,7 @@ public static class SearchService
                 else if (isEof) region = filled;
                 else if (filled >= BufSize)
                 {
-                    // 1ブロック内に改行が無い長大行: 次の '\n' まで読み飛ばす。
-                    // 判定に使う範囲は、素の文字列なら<b>読んだぶん全部</b>（バイトを見るだけなので切る理由がない）、
-                    // 正規表現・大小無視は1行をデコードする都合で先頭 64KB まで（同 指摘7）
+                    // 1ブロック内に改行が無い長大行: 行の終わりまで読んで判定する（同 指摘7・LineRegex）
                     long skipped;
                     if (literal && sep.UnitSize == 1)
                     {
@@ -167,9 +161,9 @@ public static class SearchService
                     }
                     else
                     {
-                        // 正規表現は1行をデコードする都合で先頭 64KB まで（同 指摘7）
-                        ProcessRegion(buf.AsSpan(0, Math.Min(filled, MaxLineMatchBytes)), bufBase, oversized: true);
-                        skipped = await SkipToNextLineAsync(src, bufBase + filled, fileLength, ct, sep);
+                        (var line, skipped, _) = await LongLine.ReadAsync(
+                            src, buf.AsMemory(0, filled), bufBase + filled, fileLength, sep, null, ct);
+                        if (plan.MayMatch(line.Span) && (literal || matcher!.IsMatch(TrimCr(line.Span)))) AddHit(bufBase);
                     }
                     bufBase = skipped; pos = skipped; carry = 0;
                     if (truncated || pos >= fileLength) break;
@@ -177,7 +171,7 @@ public static class SearchService
                 }
                 else { carry = filled; continue; } // もう少し読めば行が完結する
 
-                ProcessRegion(buf.AsSpan(0, region), bufBase, oversized: false);
+                ProcessRegion(buf.AsSpan(0, region), bufBase);
                 if (truncated) break;
 
                 // 未完の末尾行を先頭へ
@@ -194,7 +188,7 @@ public static class SearchService
                 if (isEof && carry == 0) break;
                 if (isEof && carry > 0)
                 {
-                    ProcessRegion(buf.AsSpan(0, carry), bufBase, oversized: false); // 末尾改行なしの最終行
+                    ProcessRegion(buf.AsSpan(0, carry), bufBase); // 末尾改行なしの最終行
                     break;
                 }
             }
@@ -206,8 +200,6 @@ public static class SearchService
         finally
         {
             ArrayPool<byte>.Shared.Return(buf);
-            if (chars.Length > 0) ArrayPool<char>.Shared.Return(chars);
-            plan.Prepared.ReturnRegex(regex);
         }
 
         void Flush()
@@ -217,12 +209,12 @@ public static class SearchService
             batch.Clear();
         }
 
-        // region は行頭から始まる完結行の集まり（oversized 時のみ 1 行の先頭断片）
-        void ProcessRegion(ReadOnlySpan<byte> region, long regionBase, bool oversized)
+        // region は行頭から始まる完結行の集まり
+        void ProcessRegion(ReadOnlySpan<byte> region, long regionBase)
         {
             if (literal) ProcessBytes(region, regionBase);
-            else ProcessLines(region, regionBase, oversized);
-            if (watch.Watching && !oversized && watch.GiveUp(sep.CountSeparators(region))) prefilter = null;
+            else ProcessLines(region, regionBase);
+            if (watch.Watching && watch.GiveUp(sep.CountSeparators(region))) prefilter = null;
         }
 
         // literal 高速パス: バイト列 IndexOf。ヒットしたら行頭を逆走査→行末へスキップ（1行1件）
@@ -244,8 +236,8 @@ public static class SearchService
             }
         }
 
-        // regex パス: 行単位にデコードして Span マッチ（長大行は先頭 MaxLineMatchBytes で判定）
-        void ProcessLines(ReadOnlySpan<byte> region, long regionBase, bool oversized)
+        // regex パス: 行単位にデコードして Span マッチ
+        void ProcessLines(ReadOnlySpan<byte> region, long regionBase)
         {
             if (prefilter is not null) { ProcessCandidateLines(region, regionBase); return; }
             int lineStart = 0;
@@ -255,11 +247,7 @@ public static class SearchService
                 int lineEnd = sepAt < 0 ? region.Length : sepAt;
 
                 var line = TrimCr(region[lineStart..lineEnd]);
-                if (line.Length > MaxLineMatchBytes) line = line[..MaxLineMatchBytes];
-
-                decoder!.Reset();
-                int charCount = decoder.GetChars(line, chars, flush: true);
-                if (regex!.IsMatch(chars.AsSpan(0, charCount)))
+                if (matcher!.IsMatch(line))
                 {
                     if (AddHit(regionBase + lineStart)) return;
                 }
@@ -284,11 +272,7 @@ public static class SearchService
                 int lineEnd = sepAt < 0 ? region.Length : sepAt;
 
                 var line = TrimCr(region[lineStart..lineEnd]);
-                if (line.Length > MaxLineMatchBytes) line = line[..MaxLineMatchBytes];
-
-                decoder!.Reset();
-                int charCount = decoder.GetChars(line, chars, flush: true);
-                if (regex!.IsMatch(chars.AsSpan(0, charCount)))
+                if (matcher!.IsMatch(line))
                 {
                     if (AddHit(regionBase + lineStart)) return;
                 }
@@ -312,28 +296,5 @@ public static class SearchService
             if (totalHits >= limit) { truncated = true; Flush(); return true; }
             return false;
         }
-    }
-
-    /// <summary>from から次の区切りの直後までファイル位置を進める（長大行の読み飛ばし）。</summary>
-    private static async Task<long> SkipToNextLineAsync(IByteSource src, long from, long fileLength,
-                                                       CancellationToken ct, LineSeparator sep)
-    {
-        byte[] buf = ArrayPool<byte>.Shared.Rent(1 << 16);
-        try
-        {
-            long pos = from;
-            while (pos < fileLength)
-            {
-                ct.ThrowIfCancellationRequested();
-                int want = (int)Math.Min(buf.Length, fileLength - pos);
-                int got = await src.ReadAsync(pos, buf.AsMemory(0, want), ct);
-                if (got <= 0) break;
-                int nl = sep.IndexOfSeparator(buf.AsSpan(0, got), 0);
-                if (nl >= 0) return pos + nl + sep.UnitSize;
-                pos += got;
-            }
-            return fileLength;
-        }
-        finally { ArrayPool<byte>.Shared.Return(buf); }
     }
 }

@@ -13,7 +13,6 @@ namespace UwView.Core.Cli;
 internal static class Utf16Grep
 {
     private const int BlockBytes = 4 << 20;
-    private const int MaxLineMatchChars = 64 * 1024;   // 正規表現は長い行の先頭だけで判定する（RawGrep と同じ約束）
 
     public static bool Applies(Encoding encoding) => encoding.CodePage is 1200 or 1201;
 
@@ -22,16 +21,18 @@ internal static class Utf16Grep
     {
         var options = prepared.Options;
         string? literal = options is { UseRegex: false, IgnoreCase: false, Pattern.Length: > 0 } ? options.Pattern : null;
-        var regex = literal is null ? prepared.RentRegex() : null;
+        using var matcher = literal is null ? new LineRegex(prepared, encoding) : null;
         bool swap = encoding.CodePage == 1201 == BitConverter.IsLittleEndian;
         long limit = options.HitLimit, hits = 0;
         bool truncated = false;
+        char newline = '\n';
         byte[] buf = ArrayPool<byte>.Shared.Rent(BlockBytes * 2);
         char[] swapped = swap ? ArrayPool<char>.Shared.Rent(BlockBytes) : [];
         try
         {
             long fileLength = src.Length, pos = bomLength, bufBase = bomLength, lineNo = 0;
             int carry = 0, seen = 0;   // seen＝改行が無いと分かっている文字数（長い行を何度も見直さない）
+            var probe = new NewlineProbe(bomLength);
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
@@ -51,7 +52,13 @@ internal static class Utf16Grep
                 if (filled == 0) break;
                 bool eof = pos >= fileLength || (want > 0 && got == 0);
 
-                int last = Chars(filled, seen).LastIndexOf('\n');
+                if (!probe.Decided)
+                {
+                    var head = Chars(Math.Min(filled, NewlineProbe.EnoughBytes));
+                    if (!probe.Look(head, eof)) { carry = filled; continue; }   // まだ改行が 1 つも来ていない
+                    if (probe.IsCr) newline = '\r';
+                }
+                int last = Chars(filled, seen).LastIndexOf(newline);
                 int region = last < 0 ? 0 : (seen + last + 1) * 2;   // 完結した行の集まり
                 if (region > 0)
                 {
@@ -73,7 +80,6 @@ internal static class Utf16Grep
         {
             ArrayPool<byte>.Shared.Return(buf);
             if (swap) ArrayPool<char>.Shared.Return(swapped);
-            prepared.ReturnRegex(regex);
         }
 
         // buf の先頭から bytes バイトを文字として見る（端数の 1 バイトは含めない）。バイトの並びが逆なら入れ替えた写し
@@ -100,18 +106,18 @@ internal static class Utf16Grep
                 {
                     // 次に当たる所まで、改行を数えながら飛ぶ
                     int at = text[start..].IndexOf(literal);
-                    if (at < 0) return line + text[start..].Count('\n') + (text.EndsWith("\n") ? 0 : 1);
+                    if (at < 0) return line + text[start..].Count(newline) + (text[^1] == newline ? 0 : 1);
                     var before = text.Slice(start, at);
-                    line += before.Count('\n');
-                    start += before.LastIndexOf('\n') + 1;
+                    line += before.Count(newline);
+                    start += before.LastIndexOf(newline) + 1;
                 }
-                int nl = text[start..].IndexOf('\n');
+                int nl = text[start..].IndexOf(newline);
                 int end = nl < 0 ? text.Length : start + nl;
                 var body = text[start..end];
                 int endByte = nl < 0 ? bytes : end * 2;
                 if (body.EndsWith("\r")) { body = body[..^1]; endByte = end * 2 - 2; }
                 bool match = literal is not null ? body.IndexOf(literal) >= 0
-                    : regex!.IsMatch(options.UseRegex && body.Length > MaxLineMatchChars ? body[..MaxLineMatchChars] : body);
+                    : matcher!.IsMatch(body);
                 if (match != invert)
                 {
                     sink(line, regionBase + start * 2L, buf.AsSpan(start * 2, endByte - start * 2));

@@ -48,7 +48,8 @@ public static class BookmarkMemory
                 settings.Save();
                 return Result.Changed;
             }
-            session.SetBookmarks(state.Bookmarks.Where(o => o >= 0 && o < info.Length));
+            // 別の文字コードで見ていたときの行頭は、開いたときの分け方の行頭に直す（行頭でない印は、どの行にも出ない）
+            session.SetBookmarks(state.Bookmarks.Where(o => o >= 0 && o < info.Length).Select(session.Document.LineStartContaining));
             return Result.Restored;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

@@ -847,7 +847,7 @@ public sealed partial class FilterResultsViewModel : ObservableObject, IDisposab
             {
                 string prefix = IncludeLineNumbersOnSave
                     ? 1.ToString("N0", Localizer.Instance.Culture) + "\t" : "";
-                await writer.WriteLineAsync(prefix + header);
+                await writer.WriteLineAsync(prefix + Shown(header));
             }
 
             for (int i = 0; i < rows.Count; i++)

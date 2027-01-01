@@ -1090,7 +1090,11 @@ public class TextView : Control
             {
                 long idx = _session.TopLine + r;
                 if (idx >= total) break;
-                visible.Add((doc.LineStartOffset(idx), doc.GetLine(idx), idx + 1));
+                // 行の頭は、索引の目印から毎回数え直さず、前の行から順にたどる（長い行が並ぶと遅い）。
+                // 目印のある行は目印から取る（途中のデータが未到着でも、その先の行の位置は変わらない）
+                long start = r == 0 || idx % doc.BlockLines == 0
+                    ? doc.LineStartOffset(idx) : doc.NextLineStart(visible[^1].Offset);
+                visible.Add((start, doc.GetLine(idx), idx + 1));
             }
             showNumbers = ShowLineNumbers;
         }

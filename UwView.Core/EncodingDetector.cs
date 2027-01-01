@@ -175,23 +175,112 @@ public static class EncodingDetector
         return (valid, invalid);
     }
 
-    /// <summary>先頭サンプルから改行スタイルを推定。CRLF 優先、次いで LF、CR 単独。</summary>
-    public static NewlineStyle DetectNewline(IByteSource src, int sampleBytes = 64 * 1024)
+    /// <summary>
+    /// 先頭サンプルから改行スタイルを推定。CRLF 優先、次いで LF、CR 単独。
+    /// UTF-16 は 2 バイトの字で見る（「《」U+300A のように片方のバイトが 0x0A・0x0D の字を、改行と取り違えない）。
+    /// </summary>
+    /// <param name="encoding">文字コード。省略すると、UTF-16 かどうかを BOM で見分ける。</param>
+    public static NewlineStyle DetectNewline(IByteSource src, int sampleBytes = 64 * 1024, Encoding? encoding = null)
     {
         int len = (int)Math.Min(sampleBytes, src.Length);
         if (len == 0) return NewlineStyle.Lf;
         byte[] buf = new byte[len];
         int read = src.Read(0, buf.AsSpan(0, len));
+        if (Utf16Of(buf.AsSpan(0, read), encoding) is { } utf16)
+        {
+            var rest = new byte[4];
+            int more = 0;
+            if (utf16.NeedsMore(buf.AsSpan(0, read)))
+                for (int n; more < rest.Length && (n = src.Read(utf16.End(read) + more, rest.AsSpan(more))) > 0;) more += n;
+            return utf16.Detect(buf.AsSpan(0, read), rest.AsSpan(0, more));
+        }
+        if (EndsWithCr(buf, read))
+        {
+            Span<byte> next = stackalloc byte[1];
+            if (src.Read(read, next) == 1 && next[0] == (byte)'\n') return NewlineStyle.CrLf;
+        }
         return DetectNewlineFromBuffer(buf.AsSpan(0, read));
     }
 
+    /// <summary>
+    /// 読んだ範囲が CR で切れたか。続きの 1 バイトを見ないと、CRLF の途中なのか CR 単独なのか分からない
+    ///（CRLF を CR 単独と取り違えると、次の行の頭に LF が残り、行の途中で改行を入れた所の形も変わる）。
+    /// </summary>
+    private static bool EndsWithCr(byte[] buf, int read) => read > 0 && buf[read - 1] == (byte)'\r';
+
+    private static Utf16Newlines? Utf16Of(ReadOnlySpan<byte> head, Encoding? encoding)
+    {
+        bool leBom = head.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]), beBom = head.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]);
+        if (encoding is null)
+            return leBom && !Utf32Rejected.IsUtf32Bom(head) ? new(false, 2) : beBom ? new(true, 2) : null;
+        return encoding.CodePage switch
+        {
+            1200 => new(false, leBom ? 2 : 0),
+            1201 => new(true, beBom ? 2 : 0),
+            _ => null,
+        };
+    }
+
+    /// <summary>UTF-16 の改行を、2 バイトの字で見る（<paramref name="Start"/> は BOM の後ろ＝最初の字の位置）。</summary>
+    private readonly record struct Utf16Newlines(bool BigEndian, int Start)
+    {
+        private int Units(int read) => Math.Max(0, read - Start) / 2;
+
+        /// <summary>字の途中で切れていれば、その字の頭（切れていなければ、読んだ範囲の終わり）。</summary>
+        public int End(int read) => Start + Units(read) * 2;
+
+        /// <summary>字の途中か CR で切れていて、続きを見ないと決められないか。</summary>
+        public bool NeedsMore(ReadOnlySpan<byte> head)
+            => End(head.Length) < head.Length || (Units(head.Length) is > 0 and var n && UnitAt(head, Start + (n - 1) * 2) == '\r');
+
+        private int UnitAt(ReadOnlySpan<byte> s, int at)
+            => at + 1 >= s.Length ? -1 : BigEndian ? s[at] << 8 | s[at + 1] : s[at] | s[at + 1] << 8;
+
+        /// <param name="rest"><see cref="End"/> の位置からの続き（要らなければ空）。途中で切れた字と、CR の次の字だけに使う。</param>
+        public NewlineStyle Detect(ReadOnlySpan<byte> head, ReadOnlySpan<byte> rest)
+        {
+            int count = Units(head.Length) + (End(head.Length) < head.Length ? 1 : 0);
+            bool sawCr = false, sawLf = false;
+            for (int i = 0; i < count; i++)
+            {
+                int unit = At(head, rest, i);
+                if (unit == '\n') sawLf = true;
+                else if (unit == '\r')
+                {
+                    if (At(head, rest, i + 1) == '\n') return NewlineStyle.CrLf;
+                    sawCr = true;
+                }
+            }
+            return sawLf ? NewlineStyle.Lf : sawCr ? NewlineStyle.Cr : NewlineStyle.Lf;
+        }
+
+        private int At(ReadOnlySpan<byte> head, ReadOnlySpan<byte> rest, int i)
+        {
+            int whole = Units(head.Length);
+            return i < whole ? UnitAt(head, Start + i * 2) : UnitAt(rest, (i - whole) * 2);
+        }
+    }
+
     /// <summary>非同期版（WASM 用）。</summary>
-    public static async ValueTask<NewlineStyle> DetectNewlineAsync(IByteSource src, int sampleBytes = 64 * 1024, CancellationToken ct = default)
+    public static async ValueTask<NewlineStyle> DetectNewlineAsync(IByteSource src, int sampleBytes = 64 * 1024, Encoding? encoding = null, CancellationToken ct = default)
     {
         int len = (int)Math.Min(sampleBytes, src.Length);
         if (len == 0) return NewlineStyle.Lf;
         byte[] buf = new byte[len];
         int read = await src.ReadAsync(0, buf.AsMemory(0, len), ct);
+        if (Utf16Of(buf.AsSpan(0, read), encoding) is { } utf16)
+        {
+            var rest = new byte[4];
+            int more = 0;
+            if (utf16.NeedsMore(buf.AsSpan(0, read)))
+                for (int n; more < rest.Length && (n = await src.ReadAsync(utf16.End(read) + more, rest.AsMemory(more), ct)) > 0;) more += n;
+            return utf16.Detect(buf.AsSpan(0, read), rest.AsSpan(0, more));
+        }
+        if (EndsWithCr(buf, read))
+        {
+            var next = new byte[1];
+            if (await src.ReadAsync(read, next, ct) == 1 && next[0] == (byte)'\n') return NewlineStyle.CrLf;
+        }
         return DetectNewlineFromBuffer(buf.AsSpan(0, read));
     }
 

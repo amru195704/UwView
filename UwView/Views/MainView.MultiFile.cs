@@ -137,7 +137,8 @@ public partial class MainView
         var tab = await ShowMultiFileAsync(hit.File, inTab: false, cts.Token);
         if (tab is null || cts.IsCancellationRequested) return;
 
-        long offset = Math.Clamp(hit.Offset, 0, Math.Max(0, tab.Session.Document.Length - 1));
+        // 文字コードを替えて行を分け直したタブでは、その位置のある行へ（ふつうは行頭なので変わらない）
+        long offset = tab.Session.Document.LineStartContaining(Math.Clamp(hit.Offset, 0, Math.Max(0, tab.Session.Document.Length - 1)));
         TextView.JumpToOffsetCentered(offset);     // 中央寄せ＋その行を強調（今の検索移動と同じ）
         SetCurrentHitOrdinal(tab.Session, offset);
         UpdateSearchInfo();

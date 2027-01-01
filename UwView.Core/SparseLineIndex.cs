@@ -185,8 +185,12 @@ public sealed class SparseLineIndex
     public int BomLength { get; }
     public NewlineStyle Newline { get; }
 
-    public int CheckpointCount => _checkpoints.Count;
-    public long GetCheckpoint(int k) => _checkpoints[k];
+    // 編集中の本文など、行の位置を外で求める索引（FromLocator）
+    private Func<int, long>? _locate;
+    private int _located;
+
+    public int CheckpointCount => _locate is null ? _checkpoints.Count : _located;
+    public long GetCheckpoint(int k) => _locate is null ? _checkpoints[k] : _locate(k);
 
     /// <summary>行の区切りの探し方（文字コードと改行種別から決まる）。</summary>
     public LineSeparator Separator { get; }
@@ -200,6 +204,21 @@ public sealed class SparseLineIndex
         _checkpoints = new AppendOnlyLongList();
         _checkpoints.Add(bomLength);
         _scannedTo = bomLength;
+    }
+
+    /// <summary>行の位置を、控えの配列ではなく、呼ばれた時に求める索引（伸ばすこと・Tail はできない）。</summary>
+    /// <param name="count">チェックポイントの数。</param>
+    /// <param name="locate">k 番目のチェックポイント（k×<paramref name="blockLines"/> 行目の行頭）を返す。どのスレッドからも呼ばれる。</param>
+    public static SparseLineIndex FromLocator(int bomLength, NewlineStyle newline, int blockLines, LineSeparator separator,
+        int count, Func<int, long> locate, long newlineCount, byte lastByte, long fileLength)
+    {
+        var index = new SparseLineIndex(blockLines, bomLength, newline, separator)
+        {
+            _locate = locate, _located = count, _newlineCount = newlineCount, _lastByte = lastByte,
+            _endsWithSeparator = lastByte == separator.Value, _scannedTo = fileLength,
+        };
+        index.UpdateTotals(fileLength, newlineCount, index._endsWithSeparator);
+        return index;
     }
 
     /// <summary>

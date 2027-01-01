@@ -5,7 +5,8 @@ namespace UwView.Core;
 /// <summary>
 /// バイト位置/行番号 → テキスト をオンデマンドで返すドキュメント層（§4.4）。
 /// ページモード（GetPage: バイトオフセット基準）と行モード（GetLine: 行番号基準）の両 API を持つ。
-/// エンコーディング差し替え時は索引再構築不要（オフセットはバイト位置＝エンコーディング非依存）。
+/// エンコーディング差し替え時は、行の分け方が変わらなければ索引再構築不要（オフセットはバイト位置）。
+/// 分け方が変わるとき（UTF-16 へ・UTF-16 から）は <see cref="DocumentSession.ChangeEncodingAsync"/> が文書ごと入れ替える。
 /// </summary>
 public sealed class LineDocument : IAsyncDisposable
 {
@@ -288,7 +289,7 @@ public sealed class LineDocument : IAsyncDisposable
         byte[] buf = new byte[8192];
         while (pos < Length)
         {
-            int want = (int)Math.Min(buf.Length, Length - pos);
+            int want = (int)Math.Clamp(Length - pos, 0, buf.Length);
             int got = TrimToUnits(pos, await ReadAtAsync(pos, buf.AsMemory(0, want), ct));
             if (got <= 0) return -1;
             var span = buf.AsSpan(0, got);
@@ -315,9 +316,37 @@ public sealed class LineDocument : IAsyncDisposable
     /// <summary>Tail（§11-③）: ソースが伸びた後に呼ぶ。末尾行の内容が変わりうるため LRU を破棄。</summary>
     public void OnSourceExtended() => _cache.Clear();
 
+    /// <summary>字の途中を指す位置を、その字の終わりへ進める（1 バイトの文字コードではそのまま）。</summary>
+    private long ToUnitEdge(long byteOffset)
+    {
+        long rel = (byteOffset - BomLength) % Separator.UnitSize;
+        return rel <= 0 ? byteOffset : Math.Min(Length, byteOffset + Separator.UnitSize - rel);
+    }
+
+    /// <summary>
+    /// その位置のある行の行頭（行頭ならそのまま）。索引を使わず、行頭が見つかるまで遡る。
+    /// 別の文字コードで分けた行の行頭を、いまの分け方の行頭に直すのに使う。
+    /// </summary>
+    public long LineStartContaining(long byteOffset)
+    {
+        long at = ToUnitEdge(Math.Clamp(byteOffset, BomLength, Math.Max(BomLength, Length)));
+        if (at >= Length) return PreviousLineStart(Length);
+        return AlignToLineStart(at) == at ? at : PreviousLineStart(at + Separator.UnitSize);
+    }
+
+    /// <summary>同上（索引を使い、データの到着を待つ）。行番号も返す。読めなければ null。</summary>
+    public async ValueTask<(long Offset, long Line)?> LineContainingAsync(long byteOffset, CancellationToken ct = default)
+    {
+        var index = Index ?? throw new InvalidOperationException("索引未構築です。");
+        long line = await OffsetToLineIndexAsync(ToUnitEdge(byteOffset), ct);
+        long start = await ScanForwardNewlinesAsync(index.GetCheckpoint((int)(line / _blockLines)), (int)(line % _blockLines), ct);
+        return start < 0 ? null : (start, line);
+    }
+
     /// <summary>指定オフセットを行頭に揃える。行の途中なら次の区切りの直後まで飛ばす。</summary>
     public long AlignToLineStart(long byteOffset)
     {
+        byteOffset = ToUnitEdge(byteOffset);
         if (byteOffset <= BomLength) return BomLength;
         if (byteOffset >= Length) return Length;
 
@@ -445,7 +474,7 @@ public sealed class LineDocument : IAsyncDisposable
         Span<byte> buf = stackalloc byte[8192];
         while (pos < Length)
         {
-            int want = (int)Math.Min(buf.Length, Length - pos);
+            int want = (int)Math.Clamp(Length - pos, 0, buf.Length);
             int got = TrimToUnits(pos, ReadAt(pos, buf[..want]));
             if (got <= 0) break;
             var span = buf[..got];

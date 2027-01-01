@@ -23,9 +23,9 @@ public readonly record struct RawGrepOutcome(long Hits, bool Truncated);
 /// を同時に行う。読むのは <see cref="SequentialFileByteSource"/>（pread）なので媒体の帯域に近い速度が出る。
 ///
 /// 判定の規則は <see cref="SearchService"/> に合わせてある
-/// （1行1件・改行なしの長大行は先頭 64KB で判定・正規表現は必須リテラルで候補行を絞る）。
-/// 行番号は「その行より前にある '\n' の数」で数える。<see cref="SparseLineIndex"/> も改行スタイルに
-/// 関わらず '\n' だけを数えているので、索引を作ったときと同じ番号になる。
+/// （1行1件・長大行も終わりまで見る・正規表現は必須リテラルで候補行を絞る）。
+/// 行番号は「その行より前にある改行の数」で数える。改行は、画面と同じ決まり（先頭 64KB に CR だけがあれば CR、
+/// ほかは '\n'。<see cref="NewlineProbe"/>）で決めるので、画面と同じ番号になる。
 /// </summary>
 public static class RawGrep
 {
@@ -45,7 +45,6 @@ public static class RawGrep
         string digits = unit == 1 ? text : text[..^1];
         return int.TryParse(digits, out int n) && n > 0 ? Math.Clamp(n * unit, 64 << 10, 64 << 20) : null;
     }
-    private const int MaxLineMatchBytes = 64 * 1024; // 長大行はこの範囲でマッチ判定（SearchService と同じ）
 
     /// <summary>
     /// 検索と索引作成を1回読みにまとめてよい条件か。
@@ -75,10 +74,14 @@ public static class RawGrep
     /// 検索の準備（正規表現・手がかり）。多数ファイルの検索は 1 つ作って全ファイルに渡す
     /// （ファイルごとに式を読み直し、正規表現をコンパイルし直さないように）。省略時はここで作る。
     /// </param>
+    /// <param name="lineFeedOnly">
+    /// 改行が '\n' だと分かっている（呼び手が決めた）。省略すると、読んだ先頭から決める。
+    /// <paramref name="index"/> を渡したときは、いつも '\n'（<see cref="CanCombineWithIndex"/> で確かめてある）。
+    /// </param>
     public static async Task<RawGrepOutcome> RunAsync(
         IByteSource src, int bomLength, Encoding encoding, SearchOptions options, bool invert,
         LineSink sink, CancellationToken ct = default, IndexMarks? index = null,
-        LongLine.Observer? observer = null, PreparedSearch? prepared = null)
+        LongLine.Observer? observer = null, PreparedSearch? prepared = null, bool lineFeedOnly = false)
     {
         // UTF-16 は改行を 1 バイトでは数えられない（索引・受け取り係のある呼び出しは、呼び手が先に断っている）
         if (Utf16Grep.Applies(encoding) && index is null && observer is null)
@@ -87,8 +90,7 @@ public static class RawGrep
         // 判定の道具立て（探し方は SearchService と同じところで決める）
         var plan = (prepared ?? PreparedSearch.Create(options)).For(encoding);
         bool literal = plan.IsLiteral;
-        Regex? regex = literal ? null : plan.Prepared.RentRegex();   // 多数ファイルの作業役どうしで Regex を共有しない
-        Decoder? decoder = literal ? null : encoding.GetDecoder();
+        using var matcher = literal ? null : new LineRegex(plan.Prepared, encoding);   // 多数ファイルの作業役どうしで Regex を共有しない
         // 手がかり（必須リテラル・短い手がかり・大小無視の手がかり）。あれば、そこへ飛びながら見る
         var clues = plan.NewClueFinder();
         bool hasClue = clues is not null;
@@ -103,6 +105,9 @@ public static class RawGrep
             Interlocked.Exchange(ref AsciiCaseFold.Checks, 0);
         }
 
+        byte newline = (byte)'\n';
+        var probe = new NewlineProbe(bomLength, known: lineFeedOnly || index is not null);
+
         long fileLength = src.Length;
         long limit = options.HitLimit;
         long hits = 0;
@@ -110,7 +115,6 @@ public static class RawGrep
 
         // 行が途中で切れたぶんを先頭へ繰り越すので、バッファは 2 倍取る（SearchService と同じ作り）
         byte[] buf = ArrayPool<byte>.Shared.Rent(BufSize * 2);
-        char[] chars = literal ? [] : ArrayPool<char>.Shared.Rent(MaxLineMatchBytes + 16);
         try
         {
             long bufBase = bomLength;   // buf[0] のファイル上の位置
@@ -133,16 +137,21 @@ public static class RawGrep
                 bool isEof = pos >= fileLength || (want > 0 && got == 0);
 
                 var span = buf.AsSpan(0, filled);
+                if (!probe.Decided)
+                {
+                    // まだ決まらないのは、'\n' が 1 つも来ていない間だけ（＝出せる行はまだ無い）。続きを読んでから決める
+                    if (!probe.Look(span, isEof)) { carry = filled; continue; }
+                    if (probe.IsCr) newline = (byte)'\r';
+                }
                 long tl = trace is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
-                int lastNl = span.LastIndexOf((byte)'\n');
+                int lastNl = span.LastIndexOf(newline);
                 if (trace is not null) trace.Count += System.Diagnostics.Stopwatch.GetTimestamp() - tl;
                 int region;
                 if (lastNl >= 0) region = lastNl + 1;
                 else if (isEof) region = filled;
                 else if (filled >= BufSize)
                 {
-                    // 1 ブロック内に改行が無い長大行: 次の改行まで読み飛ばす。
-                    // 判定に使う範囲は SearchService と同じ規則（素の文字列は全部・正規表現は先頭 64KB）
+                    // 1 ブロック内に改行が無い長大行: 行の終わりまで読んで判定する（SearchService と同じ規則）
                     bool hit;
                     long end;
                     if (literal)
@@ -152,7 +161,7 @@ public static class RawGrep
                         bool found = FindFrom(span[..filled]) >= 0;
                         int overlap = Math.Min(filled, plan.Literal.Length - 1);
                         var (contentEnd, foundRest) = await LongLine.ScanRestAsync(
-                            src, bufBase + filled, fileLength, (byte)'\n',
+                            src, bufBase + filled, fileLength, newline,
                             found ? ReadOnlyMemory<byte>.Empty : buf.AsMemory(filled - overlap, overlap),
                             found ? null : FindFrom, observer, ct);
                         hit = (found || foundRest) != invert;
@@ -160,9 +169,12 @@ public static class RawGrep
                     }
                     else
                     {
-                        // 正規表現は1行をデコードする都合で先頭 64KB まで
-                        hit = Matches(span[..Math.Min(filled, MaxLineMatchBytes)]) != invert;
-                        end = await LineEndAsync(src, bufBase + filled, fileLength, ct, observer);
+                        var (line, next, foundNl) = await LongLine.ReadAsync(
+                            src, buf.AsMemory(0, filled), bufBase + filled, fileLength, new LineSeparator(newline, 1, 0), observer, ct);
+                        var text = line.Span;
+                        if (text.Length > 0 && text[^1] == (byte)'\r') text = text[..^1];
+                        hit = (plan.MayMatch(text) && Matches(text)) != invert;
+                        end = foundNl ? next - 1 : next;
                     }
                     if (hit)
                     {
@@ -196,7 +208,7 @@ public static class RawGrep
             }
 
             index?.Finish(fileLength, lineNo);
-            trace?.Report(plan.Clue, clueDropped ? plan.ClueKind + "→every-line" : plan.ClueKind, regex is not null);
+            trace?.Report(plan.Clue, clueDropped ? plan.ClueKind + "→every-line" : plan.ClueKind, matcher is not null);
             return new RawGrepOutcome(hits, truncated);
 
             // region は行頭から始まる完結行の集まり。改行を数えながら出すべき行を出し、次の行番号を返す
@@ -215,6 +227,7 @@ public static class RawGrep
 
             long ScanByClue(ReadOnlySpan<byte> region, long regionBase, long firstLine)
             {
+                byte eol = newline;        // 手元に写しておく（ループの中で毎回読み直さない）
                 clues?.Reset();
                 int cursor = 0;            // まだ見ていない範囲の先頭（必ず行頭）
                 long cursorLine = firstLine;
@@ -232,12 +245,12 @@ public static class RawGrep
                     // 1本ずつ IndexOf で進むのではなく、まとめて数える（SIMD が効いて 5 倍速い）
                     var before = region[cursor..clueAt];
                     long tb = trace is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
-                    long line = cursorLine + CountNewlines(before);
-                    int lastNlBefore = before.LastIndexOf((byte)'\n');
+                    long line = cursorLine + CountNewlines(before, eol);
+                    int lastNlBefore = before.LastIndexOf(eol);
                     if (trace is not null) trace.Count += System.Diagnostics.Stopwatch.GetTimestamp() - tb;
                     int lineStart = lastNlBefore < 0 ? cursor : cursor + lastNlBefore + 1;
 
-                    int nlAfter = region[clueAt..].IndexOf((byte)'\n');
+                    int nlAfter = region[clueAt..].IndexOf(eol);
                     int lineEnd = nlAfter < 0 ? region.Length : clueAt + nlAfter;
 
                     var text = region[lineStart..lineEnd];
@@ -256,7 +269,7 @@ public static class RawGrep
                 }
 
                 long tc = trace is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
-                long rest = CountNewlines(region[cursor..]);
+                long rest = CountNewlines(region[cursor..], eol);
                 if (trace is not null) trace.Count += System.Diagnostics.Stopwatch.GetTimestamp() - tc;
                 return cursorLine + rest;
             }
@@ -275,6 +288,7 @@ public static class RawGrep
             // -v・手がかりの無い正規表現: 1行ずつ見る（手がかりがあれば、その位置を先回りして控え、無い行はデコードしない）
             long ScanLines(ReadOnlySpan<byte> region, long regionBase, long firstLine)
             {
+                byte eol = newline;        // 手元に写しておく（ループの中で毎回読み直さない）
                 clues?.Reset();
                 int candidate = clues is null ? -1 : clues.IndexOf(region, 0);
 
@@ -282,7 +296,7 @@ public static class RawGrep
                 int start = 0;
                 while (start < region.Length)
                 {
-                    int nl = region[start..].IndexOf((byte)'\n');
+                    int nl = region[start..].IndexOf(eol);
                     int end = nl < 0 ? region.Length : start + nl;
 
                     bool maybe = true;
@@ -321,23 +335,13 @@ public static class RawGrep
                 if (++hits >= limit) truncated = true;
             }
 
-            // 1行が当てはまるか（長大行は先頭 64KB だけで見る＝SearchService と同じ約束）
+            // 1行が当てはまるか
             bool Matches(ReadOnlySpan<byte> line)
             {
-                // 素の文字列はバイトを見るだけなので切らない。デコードが要る経路だけ先頭 64KB に切る
                 if (literal) return FindFrom(line) >= 0;
-                var probe = line.Length > MaxLineMatchBytes ? line[..MaxLineMatchBytes] : line;
-
                 long t0 = trace is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
-                decoder!.Reset();
-                int n = decoder.GetChars(probe, chars, flush: true);
-                long t1 = trace is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
-                bool matched = regex!.IsMatch(chars.AsSpan(0, n));
-                if (trace is not null)
-                {
-                    trace.Decode += t1 - t0;
-                    trace.Regex += System.Diagnostics.Stopwatch.GetTimestamp() - t1;
-                }
+                bool matched = matcher!.IsMatch(line);
+                if (trace is not null) trace.Regex += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
                 return matched;
             }
 
@@ -347,8 +351,6 @@ public static class RawGrep
         finally
         {
             ArrayPool<byte>.Shared.Return(buf);
-            if (chars.Length > 0) ArrayPool<char>.Shared.Return(chars);
-            plan.Prepared.ReturnRegex(regex);
         }
     }
 
@@ -356,7 +358,7 @@ public static class RawGrep
     private sealed class Trace
     {
         private readonly long _start = System.Diagnostics.Stopwatch.GetTimestamp();
-        public long Read, Find, Count, Decode, Regex, Output, Bytes, ClueLines, MatchLines;
+        public long Read, Find, Count, Regex, Output, Bytes, ClueLines, MatchLines;
 
         public void Report(ReadOnlySpan<byte> clue, string kind, bool usesRegex)
         {
@@ -367,7 +369,7 @@ public static class RawGrep
             Console.Error.WriteLine(
                 $"uv_trace: clue={kind}:\"{text}\" anchors={anchors} anchor_hits={Interlocked.Read(ref AsciiCaseFold.Checks)} "
                 + $"clue_lines={ClueLines} match_lines={MatchLines} "
-                + $"t_read={S(Read):F3} t_find={S(Find):F3} t_count={S(Count):F3} t_decode={S(Decode):F3} t_regex={S(Regex):F3} "
+                + $"t_read={S(Read):F3} t_find={S(Find):F3} t_count={S(Count):F3} t_regex={S(Regex):F3} "
                 + $"t_emit={S(Output):F3} t_total={S(System.Diagnostics.Stopwatch.GetTimestamp() - _start):F3} "
                 + $"bytes={Bytes} block={BufSize >> 10}K count={(SkipCounting ? "skipped" : "on")} "
                 + $"regex_mode={(usesRegex ? (System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled ? "compiled" : "interpreted") : "-")}");
@@ -380,31 +382,8 @@ public static class RawGrep
     /// 1本ずつ IndexOf で進むより 5 倍以上速い（1GB・改行3,350万本で 0.302秒 → 0.055秒）。
     /// 索引を持たない uvf はここを全バイトに対して通るため、この差がそのまま検索時間に出る。
     /// </summary>
-    private static long CountNewlines(ReadOnlySpan<byte> span) => SkipCounting ? 0 : NewlineCounter.Count(span);
-
-    /// <summary>from 以降で最初の '\n' の位置（無ければファイル末尾）。</summary>
-    private static async Task<long> LineEndAsync(IByteSource src, long from, long fileLength, CancellationToken ct,
-                                                 LongLine.Observer? observer = null)
-    {
-        byte[] buf = ArrayPool<byte>.Shared.Rent(1 << 16);
-        try
-        {
-            long pos = from;
-            while (pos < fileLength)
-            {
-                ct.ThrowIfCancellationRequested();
-                int want = (int)Math.Min(buf.Length, fileLength - pos);
-                int got = await src.ReadAsync(pos, buf.AsMemory(0, want), ct);
-                if (got <= 0) break;
-                observer?.Invoke(pos, buf.AsSpan(0, got));
-                int nl = buf.AsSpan(0, got).IndexOf((byte)'\n');
-                if (nl >= 0) return pos + nl;
-                pos += got;
-            }
-            return pos;
-        }
-        finally { ArrayPool<byte>.Shared.Return(buf); }
-    }
+    private static long CountNewlines(ReadOnlySpan<byte> span, byte newline)
+        => SkipCounting ? 0 : newline == (byte)'\n' ? NewlineCounter.Count(span) : span.Count(newline);
 
     /// <summary>バッファに収まらない長大行を、省略せずに読み直して渡す（まれな経路）。</summary>
     private static async Task EmitLongLineAsync(

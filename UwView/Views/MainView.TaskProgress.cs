@@ -68,6 +68,7 @@ public partial class MainView
         Dispatcher.UIThread.Post(() =>
         {
             foreach (var w in _finishedWindows.ToList()) w.CloseNow();
+            _encodingSwitch.CancelAll();
             if (_searchTask is EditProgressWindow search && ReferenceEquals(_taskWindow, search))
             {
                 _searchSession?.CancelSearch();

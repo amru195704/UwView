@@ -41,6 +41,7 @@ public sealed class LinePane : DockPanel
     private double _height = 220;
     private CancellationTokenSource? _work;
     private DocumentSession? _from;
+    private LineDocument? _doc;      // 文字コードを替えて行を分け直すと、同じタブでも別の物になる
     private long _offset = -1;
     private long? _followed;
     private string _shown = "";
@@ -127,6 +128,7 @@ public sealed class LinePane : DockPanel
     {
         _work?.Cancel();
         _from = null;
+        _doc = null;
         _offset = -1;
         _shown = "";
         _info.Text = "";
@@ -138,7 +140,7 @@ public sealed class LinePane : DockPanel
     private void Follow()
     {
         if (!IsVisible) return;
-        if (!ReferenceEquals(_text.Session, _from)) { ShowCurrent(); return; }
+        if (!ReferenceEquals(_text.Session, _from) || !ReferenceEquals(_from?.Document, _doc)) { ShowCurrent(); return; }
         if (_text.EmphasizedOffset is { } at && at != _followed && _from is { } s)
         {
             _followed = at;
@@ -163,6 +165,7 @@ public sealed class LinePane : DockPanel
         var work = _work = new CancellationTokenSource();
         var ct = work.Token;
         _from = session;
+        _doc = session.Document;
         _offset = offset;
         var l = Localizer.Instance;
         _info.Text = l["LinePaneReading"];

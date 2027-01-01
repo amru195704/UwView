@@ -59,6 +59,12 @@ public partial class DocumentTabViewModel : ObservableObject, IAsyncDisposable
     /// <summary>このタブで選択中の文字コード（タブ切替時にツールバーへ復元）。</summary>
     public EncodingChoice SelectedEncoding { get; set; } = EncodingChoice.Auto;
 
+    /// <summary>替えている途中の文字コード（行の索引を作り直している間だけ。終わるまで <see cref="SelectedEncoding"/> は前のまま）。</summary>
+    public EncodingChoice? PendingEncoding { get; set; }
+
+    /// <summary>その切り替えの終わり（替えていなければ null）。</summary>
+    public Task? EncodingChanging { get; set; }
+
     /// <summary>このタブに適用する色分けハイライタのセットID（V1.1.1: タブ別ハイライタ。null=既定）。</summary>
     public string? HighlighterSetId { get; set; }
 
